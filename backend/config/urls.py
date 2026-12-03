@@ -28,6 +28,12 @@ api = [
     path("auth/logout/", v.LogoutView.as_view()),
     path("auth/me/", v.MeView.as_view()),
 
+    path("kiosk/activate/", v.KioskActivate.as_view()),
+    path("kiosk/status/", v.KioskStatus.as_view()),
+    path("kiosk/availability/", v.KioskAvailability.as_view()),
+    path("kiosk/enroll/", v.KioskEnroll.as_view()),
+    path("kiosk/attendance/", v.KioskAttendance.as_view()),
+
     path("reports/export/", v.ReportExport.as_view()),
     path("reports/scope/", v.ReportScope.as_view()),
 
@@ -70,6 +76,9 @@ api = [
     path("admin/staff/import/preview/", av.StaffImportPreview.as_view()),
     path("admin/staff/import/commit/", av.StaffImportCommit.as_view()),
     path("admin/permissions/", av.PermissionList.as_view()),
+    path("admin/kiosks/", v.KioskAdminList.as_view()),
+    path("admin/kiosks/<int:pk>/", v.KioskAdminDetail.as_view()),
+    path("admin/campus-areas/import-boundary/", v.CampusAreaBoundaryImport.as_view()),
 
     path("admin/audit-logs/", audit_views.AuditLogList.as_view()),
     # Keep the router last: its detail route can otherwise interpret named endpoints

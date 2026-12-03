@@ -70,11 +70,11 @@ def _verify_location(request, user, data, action):
     return campus, geofence, dist, flags
 
 
-def _evidence(request, record, event, data, campus, geofence, dist, device, method, flags, now):
+def _evidence(request, record, event, data, campus, geofence, dist, device, method, flags, now, kiosk=None):
     return AttendanceLocation.objects.create(
         record=record, event=event, latitude=data["latitude"], longitude=data["longitude"],
         accuracy_m=data["accuracy"], inside_geofence=True, distance_m=dist, campus=campus, geofence=geofence,
-        device=device, auth_method=method, ip_address=client_ip(request),
+        device=device, kiosk=kiosk, auth_method=method, ip_address=client_ip(request),
         user_agent=request.META.get("HTTP_USER_AGENT", "")[:300], flags=flags, recorded_at=now)
 
 
@@ -100,7 +100,9 @@ def _require_face_verification(request, user, verification_id, action):
     return None, "face_verification"
 
 
-def _require_approved_device(user, token):
+def _require_approved_device(user, token, kiosk=None):
+    if kiosk:
+        return None
     if not get_setting("require_approved_device"):
         return None
     if not token:
@@ -114,7 +116,7 @@ def _require_approved_device(user, token):
     return device
 
 
-def check_in(request, user, data):
+def check_in(request, user, data, kiosk=None):
     now = timezone.now()
     local = timezone.localtime(now)
     finalize_expired_open_records(now)
@@ -123,8 +125,10 @@ def check_in(request, user, data):
     if not rules.checkin_is_open(local):
         raise DomainError("CHECKIN_CLOSED", f"Check-in closed at {get_setting('checkin_closes_after')}. You are recorded as absent for today.", 403)
     _, method = _require_face_verification(request, user, data.get("face_verification_id"), "check-in")
-    device = _require_approved_device(user, data.get("device_token"))
+    device = _require_approved_device(user, data.get("device_token"), kiosk)
     campus, geofence, dist, flags = _verify_location(request, user, data, "check-in")
+    if kiosk and campus.pk != kiosk.campus_id:
+        raise DomainError("KIOSK_CAMPUS_MISMATCH", "This kiosk can only record attendance at its assigned campus.", 403)
 
     # SERVER time: the only time we trust
     try:
@@ -136,13 +140,13 @@ def check_in(request, user, data):
     except IntegrityError:                      # DB-level duplicate protection
         raise DomainError("ALREADY_CHECKED_IN", "You have already checked in today.", 409)
 
-    _evidence(request, record, "in", data, campus, geofence, dist, device, method, flags, now)
+    _evidence(request, record, "in", data, campus, geofence, dist, device, "department_kiosk" if kiosk else method, flags, now, kiosk)
     log(request, user, "attendance.check_in", f"{campus.name} — {geofence.name}: {record.check_in_status}",
         new={"record": record.pk, "flags": flags})
     return record
 
 
-def check_out(request, user, data):
+def check_out(request, user, data, kiosk=None):
     now = timezone.now()
     finalize_expired_open_records(now)
     local = timezone.localtime(now)
@@ -154,8 +158,10 @@ def check_out(request, user, data):
         raise DomainError("CHECKOUT_NOT_OPEN",
                           f"Check-out opens at {checkout_after}.", 403)
     _, method = _require_face_verification(request, user, data.get("face_verification_id"), "check-out")
-    device = _require_approved_device(user, data.get("device_token"))
+    device = _require_approved_device(user, data.get("device_token"), kiosk)
     campus, geofence, dist, flags = _verify_location(request, user, data, "check-out")
+    if kiosk and campus.pk != kiosk.campus_id:
+        raise DomainError("KIOSK_CAMPUS_MISMATCH", "This kiosk can only record attendance at its assigned campus.", 403)
 
     now = timezone.now()
     local = timezone.localtime(now)
@@ -176,6 +182,6 @@ def check_out(request, user, data):
             record.flags = list(set(record.flags) | set(flags))
             record.review_status = "review_required"
         record.save()
-        _evidence(request, record, "out", data, campus, geofence, dist, device, method, flags, now)
+        _evidence(request, record, "out", data, campus, geofence, dist, device, "department_kiosk" if kiosk else method, flags, now, kiosk)
     log(request, user, "attendance.check_out", f"{campus.name} — {geofence.name}: {status}", new={"record": record.pk})
     return record

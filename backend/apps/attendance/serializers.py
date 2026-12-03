@@ -145,32 +145,7 @@ class CampusSerializer(serializers.ModelSerializer):
 
     class Meta:
         model = Campus
-        fields = ["id", "name", "latitude", "longitude", "boundary", "is_active", "department_ids", "departments", "areas", "geofences"]
-
-    def validate_boundary(self, boundary):
-        if boundary is None:
-            return boundary
-        if not isinstance(boundary, list) or len(boundary) < 3:
-            raise serializers.ValidationError("Draw at least 3 points to form the campus boundary.")
-        for point in boundary:
-            if not (isinstance(point, (list, tuple)) and len(point) == 2 and
-                    isinstance(point[0], (int, float)) and isinstance(point[1], (int, float)) and
-                    -90 <= point[0] <= 90 and -180 <= point[1] <= 180):
-                raise serializers.ValidationError("Each point must be a valid [latitude, longitude] pair.")
-        return boundary
-
-    def validate(self, attrs):
-        boundary = attrs.get("boundary", getattr(self.instance, "boundary", None))
-        if self.instance and "boundary" in attrs:
-            buildings = self.instance.geofences.filter(kind=Geofence.Kind.POLYGON)
-            if not boundary and buildings.exists():
-                raise serializers.ValidationError({"boundary": "A campus with buildings must keep a campus boundary."})
-            if boundary:
-                invalid = [building.name for building in buildings
-                           if building.polygon and not polygon_within_polygon(building.polygon, boundary)]
-                if invalid:
-                    raise serializers.ValidationError({"boundary": f"The boundary would exclude existing building(s): {', '.join(invalid)}."})
-        return attrs
+        fields = ["id", "name", "is_active", "department_ids", "departments", "areas", "geofences"]
 
 
 

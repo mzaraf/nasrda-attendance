@@ -12,10 +12,12 @@ def haversine_m(lat1, lng1, lat2, lng2):
 
 def inside_geofence(gf, lat, lng, centre):
     """Returns (is_inside, distance_to_centre_m)."""
-    dist = haversine_m(lat, lng, *centre)
     if gf.kind == "circle":
+        if centre[0] is None or centre[1] is None:
+            return False, None
+        dist = haversine_m(lat, lng, *centre)
         return dist <= gf.radius_m, dist
-    return point_in_polygon(lat, lng, gf.polygon), dist
+    return point_in_polygon(lat, lng, gf.polygon), None
 
 
 def resolve_campus(user, lat, lng):

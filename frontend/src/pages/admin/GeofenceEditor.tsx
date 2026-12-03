@@ -38,8 +38,6 @@ type Geofence = {
 type Campus = {
   id: number;
   name: string;
-  latitude: number;
-  longitude: number;
   department_ids: number[];
   areas: CampusArea[];
   geofences: Geofence[];
@@ -119,7 +117,7 @@ export default function GeofenceEditor() {
     selectedBuilding?.polygon?.[0] ??
     selectedArea?.boundary?.[0] ??
     campus?.areas[0]?.boundary?.[0] ??
-    (campus ? [campus.latitude, campus.longitude] : [9.0765, 7.3986]);
+    [9.0765, 7.3986];
   const reset = () => {
     setMode("idle");
     setSelectedAreaId(null);
@@ -161,6 +159,23 @@ export default function GeofenceEditor() {
     setPoints([]);
     setDepartmentPickerOpen(false);
     setMsg(null);
+  };
+  const importAreaBoundary = async (file?: File) => {
+    if (!file) return;
+    setSaving(true);
+    setMsg(null);
+    try {
+      const data = new FormData();
+      data.append("file", file);
+      const { data: imported } = await api.post("/admin/campus-areas/import-boundary/", data);
+      setName((current) => current || imported.suggested_name || "");
+      setPoints(imported.boundary);
+      setMsg({ ok: true, text: "Area boundary imported. Review the area name and save it." });
+    } catch (error) {
+      setMsg({ ok: false, text: errorOf(error).message });
+    } finally {
+      setSaving(false);
+    }
   };
   const selectBuilding = (building: Geofence) => {
     setMode("building");
@@ -459,8 +474,13 @@ export default function GeofenceEditor() {
                     onChange={(event) => setName(event.target.value)}
                   />
                   <small className="muted">
-                    Draw the outer boundary of this physical campus location.
+                    Draw the outer boundary of this physical location, or import it from a GIS file.
                   </small>
+                  {!selectedArea && <>
+                    <label>Import area boundary (optional)</label>
+                    <input type="file" accept=".geojson,.json,.zip,application/geo+json,application/json,application/zip" disabled={saving} onChange={(event) => importAreaBoundary(event.target.files?.[0])} />
+                    <small className="muted">Use GeoJSON, or a ZIP containing .shp and .shx files (.dbf is optional).</small>
+                  </>}
                   <div className="gf-actions">
                     <button
                       className="btn"
@@ -775,7 +795,7 @@ function NewCampusModal({
   onClose: () => void;
   onCreated: (id: number) => void;
 }) {
-  const [form, setForm] = useState({ name: "", latitude: "", longitude: "" });
+  const [form, setForm] = useState({ name: "" });
   const [msg, setMsg] = useState("");
   const [busy, setBusy] = useState(false);
   const create = async () => {
@@ -784,8 +804,6 @@ function NewCampusModal({
     try {
       const { data } = await api.post("/admin/campuses/", {
         name: form.name.trim(),
-        latitude: Number(form.latitude),
-        longitude: Number(form.longitude),
         is_active: true,
       });
       onCreated(data.id);
@@ -809,39 +827,14 @@ function NewCampusModal({
           placeholder="e.g. NCRS Jos"
           onChange={(event) => setForm({ ...form, name: event.target.value })}
         />
-        <div className="row">
-          <div>
-            <label>Latitude</label>
-            <input
-              value={form.latitude}
-              placeholder="e.g. 9.0579"
-              inputMode="decimal"
-              onChange={(event) =>
-                setForm({ ...form, latitude: event.target.value })
-              }
-            />
-          </div>
-          <div>
-            <label>Longitude</label>
-            <input
-              value={form.longitude}
-              placeholder="e.g. 7.4951"
-              inputMode="decimal"
-              onChange={(event) =>
-                setForm({ ...form, longitude: event.target.value })
-              }
-            />
-          </div>
-        </div>
         <p className="muted" style={{ fontSize: 12 }}>
-          Use an approximate centre. Add one or more named campus areas
-          afterwards.
+          A campus is an organisational grouping. Add its physical areas and their boundaries after creating it.
         </p>
         {msg && <div className="alert error">{msg}</div>}
         <button
           className="btn primary"
           disabled={
-            busy || !form.name.trim() || !form.latitude || !form.longitude
+            busy || !form.name.trim()
           }
           onClick={create}
         >

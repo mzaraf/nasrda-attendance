@@ -12,3 +12,5 @@ gunicorn>=23,<24
 cryptography>=44,<46
 deepface>=0.0.93
 opencv-python-headless>=4.10
+pyshp>=2.3,<3
+pyproj>=3.6,<4

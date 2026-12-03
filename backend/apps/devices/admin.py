@@ -1,6 +1,14 @@
 from django.contrib import admin
 
-from .models import DeviceRemovalRequest, PasskeyCredential, RegisteredDevice
+from .models import DepartmentKiosk, DeviceRemovalRequest, PasskeyCredential, RegisteredDevice
+
+
+@admin.register(DepartmentKiosk)
+class DepartmentKioskAdmin(admin.ModelAdmin):
+    list_display = ["label", "department", "campus", "status", "activated_at", "last_seen_at"]
+    list_filter = ["status", "campus"]
+    search_fields = ["label", "department__name"]
+    readonly_fields = ["activation_code", "binding_hash", "activated_at", "last_seen_at", "created_at"]
 
 
 @admin.register(RegisteredDevice)

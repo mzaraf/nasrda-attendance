@@ -36,6 +36,9 @@ TECHNICAL_CHANGE_FIELDS = {"id", "department", "primary_campus", "role_ids", "pe
 ACTION_LABELS = {
     "auth.login": "Signed in", "auth.login_failed": "Unsuccessful sign-in attempt",
     "auth.login_locked": "Sign-in blocked because the account is locked",
+    "kiosk.activated": "Activated department kiosk", "kiosk.created": "Created department kiosk",
+    "kiosk.revoked": "Revoked department kiosk", "kiosk.deleted": "Deleted unused department kiosk", "kiosk.reset": "Reset department kiosk",
+    "kiosk.check_in": "Checked in using department kiosk", "kiosk.check_out": "Checked out using department kiosk",
     "staff.created": "Created staff member", "staff.updated": "Updated staff member",
     "staff.deactivated": "Deactivated staff member", "staff.activated": "Activated staff member",
     "staff.password_reset": "Reset staff password", "staff.devices_reset": "Revoked staff devices",

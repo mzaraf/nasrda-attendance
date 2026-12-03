@@ -6,6 +6,10 @@ from django.core.mail import send_mail
 
 logger = logging.getLogger(__name__)
 
+# The agreed initial password for newly provisioned staff accounts. Staff are
+# instructed to change it immediately after their first sign-in.
+INITIAL_STAFF_PASSWORD = "nasrdastaffattendance"
+
 
 def send_email(subject, message, recipients):
     recipients = list({email.strip() for email in recipients if email and email.strip()})

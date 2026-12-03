@@ -12,8 +12,10 @@ class Department(models.Model):
 
 class Campus(models.Model):
     name = models.CharField(max_length=120, unique=True)
-    latitude = models.FloatField()          # centre, for map framing
-    longitude = models.FloatField()
+    # A campus is an organisational grouping. Physical boundaries belong to
+    # CampusArea records, so these legacy map-centre fields are optional.
+    latitude = models.FloatField(null=True, blank=True)
+    longitude = models.FloatField(null=True, blank=True)
     boundary = models.JSONField(null=True, blank=True)  # [[lat, lng], ...] outer campus polygon
     is_active = models.BooleanField(default=True)
     departments = models.ManyToManyField(Department, blank=True, related_name="campuses")

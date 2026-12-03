@@ -18,7 +18,7 @@ from rest_framework.throttling import ScopedRateThrottle
 
 from apps.audit.services import log
 from apps.core.errors import DomainError
-from apps.core.emailing import send_credentials, send_email
+from apps.core.emailing import INITIAL_STAFF_PASSWORD, send_credentials, send_email
 from .scope import HasAnyPerm, scoped_staff
 from .serializers import PermissionSerializer, RoleSerializer, StaffSerializer
 
@@ -50,19 +50,18 @@ class StaffViewSet(viewsets.ModelViewSet):
         return super().get_permissions()
 
     def perform_create(self, serializer):
-        temp_password = secrets.token_urlsafe(9)
+        initial_password = INITIAL_STAFF_PASSWORD
         user = serializer.save()
-        user.set_password(temp_password)
+        user.set_password(initial_password)
         user.save(update_fields=["password"])
-        self._temp_password = temp_password
-        self._email_sent = send_credentials(user, temp_password)
+        self._initial_password = initial_password
+        self._email_sent = send_credentials(user, initial_password)
         log(self.request, self.request.user, "staff.created", user.ippis_number)
 
     def create(self, request, *a, **kw):
         resp = super().create(request, *a, **kw)
-        # Pilot-simplicity: temp password is returned here for the admin to hand to the staff member.
-        # Production: remove this and email/SMS it to the staff member's verified contact instead.
-        resp.data["temporary_password"] = self._temp_password
+        # Returned for the administrator to communicate if email delivery is unavailable.
+        resp.data["temporary_password"] = self._initial_password
         resp.data["email_sent"] = self._email_sent
         return resp
 
@@ -349,13 +348,12 @@ class StaffImportCommit(APIView):
                          campus_policy=row.get("campus_policy", "one"),
                          is_nursing_mother=row.get("is_nursing_mother", False),
                          mfa_enabled=row.get("mfa_enabled", False))
-                password = secrets.token_urlsafe(9)
-                u.set_password(password)
+                u.set_password(INITIAL_STAFF_PASSWORD)
                 u.save()
                 if u.campus_policy == User.CampusPolicy.APPROVED:
                     u.secondary_campuses.set([campuses[name] for name in row.get("secondary_campus_names", [])])
                 u.groups.set([roles[name] for name in row.get("role_names", [])])
-                send_credentials(u, password)
+                send_credentials(u, INITIAL_STAFF_PASSWORD)
                 created += 1
         cache.delete(f"staff_import:{token}")
         log(request, request.user, "staff.bulk_import", f"{created} staff created")

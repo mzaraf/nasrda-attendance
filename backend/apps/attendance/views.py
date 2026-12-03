@@ -3,6 +3,7 @@ from calendar import monthrange
 from datetime import date, datetime, timedelta
 import secrets
 import hashlib
+import uuid
 
 from django.contrib.auth import authenticate, get_user_model, login, logout
 from django.db.models import Q
@@ -26,9 +27,10 @@ from apps.audit.services import log
 from apps.core.errors import DomainError
 from apps.core.emailing import send_email
 from apps.core.models import get_setting
-from apps.devices.models import DeviceRemovalRequest, RegisteredDevice
+from apps.devices.models import DepartmentKiosk, DeviceRemovalRequest, RegisteredDevice
 from apps.org.models import Campus, CampusArea, Geofence
 from apps.org.models import Department
+from apps.org.boundary_import import import_boundary
 from . import absence, face, rules, services, totp
 from .models import (ActivityAttachment, ActivityCategory, AttendanceRecord, DailyActivity, AttendanceCorrection, Holiday, LeaveRecord, OfficialDuty, RecurringLeaveSchedule, FaceProfile, FaceVerification)
 from .serializers import (ActivitySerializer, AttendanceRecordSerializer, CampusAreaSerializer, CampusSerializer,
@@ -96,6 +98,146 @@ class LoginView(APIView):
         request.session.set_expiry(60 * 60 * 9)
         log(request, user, "auth.login")
         return Response(me_payload(user, request.data.get("device_token")))
+
+
+def _active_kiosk(request):
+    token = str(request.data.get("device_token", "")).strip()
+    if len(token) < 32:
+        raise DomainError("KIOSK_NOT_ACTIVATED", "This tablet has not been activated as a department kiosk.", 403)
+    fingerprint = hashlib.sha256(token.encode()).hexdigest()
+    kiosk = DepartmentKiosk.objects.filter(binding_hash=fingerprint, status=DepartmentKiosk.Status.ACTIVE).first()
+    if not kiosk:
+        raise DomainError("KIOSK_NOT_ACTIVATED", "This tablet is not an active department kiosk. Ask an administrator to activate it.", 403)
+    kiosk.last_seen_at = timezone.now()
+    kiosk.save(update_fields=["last_seen_at"])
+    return kiosk
+
+
+def _kiosk_staff(kiosk, ippis_number):
+    user = get_user_model().objects.filter(ippis_number=ippis_number, is_active=True).first()
+    if not user:
+        raise DomainError("IPPIS_NOT_FOUND", "We could not find an active staff profile for this IPPIS number. Please contact your administrator.", 404)
+    if user.department_id != kiosk.department_id:
+        raise DomainError("KIOSK_DEPARTMENT_MISMATCH", "This kiosk is assigned to a different department. Please use your department's attendance kiosk.", 403)
+    if kiosk.campus_id not in user.allowed_campus_ids():
+        raise DomainError("KIOSK_CAMPUS_MISMATCH", "This kiosk is not assigned to one of your approved campuses.", 403)
+    return user
+
+
+class KioskActivate(APIView):
+    """Bind a browser token to an administrator-created kiosk activation code."""
+    permission_classes = [AllowAny]
+    authentication_classes = []
+
+    def post(self, request):
+        code = str(request.data.get("activation_code", "")).strip()
+        token = str(request.data.get("device_token", "")).strip()
+        if len(token) < 32:
+            raise DomainError("INVALID_DEVICE_TOKEN", "This browser could not create a secure kiosk token. Update the browser and try again.")
+        try:
+            kiosk = DepartmentKiosk.objects.get(activation_code=code, status=DepartmentKiosk.Status.PENDING)
+        except (DepartmentKiosk.DoesNotExist, ValueError):
+            raise DomainError("ACTIVATION_CODE_INVALID", "This kiosk activation code is invalid, expired, or has already been used.", 403)
+        kiosk.binding_hash = hashlib.sha256(token.encode()).hexdigest()
+        kiosk.status, kiosk.activated_at, kiosk.last_seen_at = DepartmentKiosk.Status.ACTIVE, timezone.now(), timezone.now()
+        kiosk.save(update_fields=["binding_hash", "status", "activated_at", "last_seen_at"])
+        log(request, None, "kiosk.activated", f"{kiosk.department.name}: {kiosk.label}")
+        return Response({"label": kiosk.label, "department": kiosk.department.name, "campus": kiosk.campus.name})
+
+
+class KioskStatus(APIView):
+    permission_classes = [AllowAny]
+    authentication_classes = []
+
+    def post(self, request):
+        kiosk = _active_kiosk(request)
+        return Response({"label": kiosk.label, "department": kiosk.department.name, "campus": kiosk.campus.name})
+
+
+class KioskAvailability(APIView):
+    """Expose the applicable server-time attendance windows to an active kiosk."""
+    permission_classes = [AllowAny]
+    authentication_classes = []
+
+    def post(self, request):
+        kiosk = _active_kiosk(request)
+        user = _kiosk_staff(kiosk, str(request.data.get("ippis_number", "")).strip())
+        local = timezone.localtime()
+        if reason := absence.non_working_reason(local.date()):
+            unavailable = {"available": False, "message": f"Attendance is not required today: {reason}."}
+            return Response({"check_in": unavailable, "check_out": unavailable})
+        check_in_open = rules.checkin_is_open(local)
+        checkout_open = rules.checkout_is_open(local, user)
+        check_in = {
+            "available": check_in_open,
+            "message": "Check-in is available." if check_in_open else f"Check-in closed at {get_setting('checkin_closes_after')}."
+        }
+        checkout_after = rules.checkout_time_for(user)
+        check_out = {
+            "available": checkout_open,
+            "message": "Check-out is available." if checkout_open else (
+                f"Check-out closed at {get_setting('checkout_closes_after')}." if rules.checkout_is_closed(local)
+                else f"Check-out opens at {checkout_after}."
+            ),
+        }
+        return Response({"check_in": check_in, "check_out": check_out})
+
+
+class KioskEnroll(APIView):
+    """Create a face profile without creating a personal-device binding."""
+    permission_classes = [AllowAny]
+    authentication_classes = []
+
+    def post(self, request):
+        kiosk = _active_kiosk(request)
+        ippis_number = str(request.data.get("ippis_number", "")).strip()
+        user = _kiosk_staff(kiosk, ippis_number)
+        profile = FaceProfile.objects.filter(user=user, status="active").first()
+        if profile:
+            return Response({"already_enrolled": True,
+                             "message": "Your face profile is already registered. You may use this department kiosk to check in or check out."})
+        authenticated = authenticate(request, ippis_number=ippis_number, password=request.data.get("password", ""))
+        if not authenticated:
+            raise DomainError("INVALID_PASSWORD", "The password entered is incorrect. Please check it and try again, or select Forgot password to reset it.", 401)
+        profile, _ = FaceProfile.objects.get_or_create(user=user)
+        profile.template_encrypted = face.enroll(request.data.get("images", []))
+        profile.status, profile.enrolled_at = "active", timezone.now()
+        profile.enrollment_user_agent = request.META.get("HTTP_USER_AGENT", "")[:300]
+        profile.save(update_fields=["template_encrypted", "status", "enrolled_at", "enrollment_user_agent", "updated_at"])
+        log(request, user, "face.enrolled", f"Enrolled at department kiosk: {kiosk.label}")
+        return Response({"status": "active"}, status=201)
+
+
+class KioskAttendance(APIView):
+    """Verify a staff face and record one attendance event on a shared kiosk."""
+    permission_classes = [AllowAny]
+    authentication_classes = []
+
+    def post(self, request):
+        kiosk = _active_kiosk(request)
+        action = request.data.get("action")
+        if action not in ("check-in", "check-out"):
+            raise DomainError("INVALID_FACE_ACTION", "Choose check-in or check-out.")
+        user = _kiosk_staff(kiosk, str(request.data.get("ippis_number", "")).strip())
+        profile = FaceProfile.objects.filter(user=user, status="active").first()
+        if not profile:
+            raise DomainError("FACE_ENROLLMENT_REQUIRED", "Your face profile has not been registered. Select Register face to set it up on this kiosk.", 409)
+        try:
+            distance = face.verify(request.data.get("images", []), profile.template_encrypted)
+        except DomainError as error:
+            FaceVerification.objects.create(user=user, action=action, status="failed", liveness_passed=False,
+                                            failure_reason=str(error.detail.get("code", "FACE_VERIFICATION_FAILED"))[:160],
+                                            challenge_nonce=secrets.token_urlsafe(32), expires_at=timezone.now() + timedelta(minutes=2))
+            raise
+        verification = FaceVerification.objects.create(user=user, action=action, status="success", liveness_passed=True,
+                                                       match_distance=distance, challenge_nonce=secrets.token_urlsafe(32),
+                                                       expires_at=timezone.now() + timedelta(minutes=2))
+        data = LocationInputSerializer(data=request.data)
+        data.is_valid(raise_exception=True)
+        payload = {**data.validated_data, "face_verification_id": verification.pk}
+        record = services.check_in(request, user, payload, kiosk=kiosk) if action == "check-in" else services.check_out(request, user, payload, kiosk=kiosk)
+        log(request, user, f"kiosk.{action.replace('-', '_')}", kiosk.label, new={"record": record.pk, "kiosk": kiosk.pk})
+        return Response(AttendanceRecordSerializer(record).data, status=201)
 
 
 class MFAVerifyLogin(APIView):
@@ -275,6 +417,67 @@ class DeviceRemovalDecide(APIView):
             description += "; device revoked and face verification removed"
         log(request, request.user, f"device.removal_{decision}", description)
         return Response({"status": decision})
+
+
+class KioskAdminList(APIView):
+    """Administrator-only provisioning for shared department tablets."""
+    permission_classes = [IsAuthenticated, HasAnyPerm]
+    required_perms = ["accounts.device_manage"]
+
+    def get(self, request):
+        kiosks = DepartmentKiosk.objects.select_related("department", "campus").order_by("department__name", "label")
+        return Response([{"id": kiosk.pk, "label": kiosk.label, "department": kiosk.department_id,
+                          "department_name": kiosk.department.name, "campus": kiosk.campus_id,
+                          "campus_name": kiosk.campus.name, "status": kiosk.status,
+                          "activated_at": kiosk.activated_at, "last_seen_at": kiosk.last_seen_at}
+                         for kiosk in kiosks])
+
+    def post(self, request):
+        label = str(request.data.get("label", "")).strip()[:80]
+        department = Department.objects.filter(pk=request.data.get("department")).first()
+        campus = Campus.objects.filter(pk=request.data.get("campus"), is_active=True).first()
+        if not label or not department or not campus:
+            raise DomainError("KIOSK_DETAILS_REQUIRED", "Enter a kiosk name, department, and active campus.")
+        if not campus.departments.filter(pk=department.pk).exists():
+            raise DomainError("KIOSK_DEPARTMENT_CAMPUS", "The selected department is not assigned to that campus.")
+        kiosk = DepartmentKiosk.objects.create(label=label, department=department, campus=campus, created_by=request.user)
+        log(request, request.user, "kiosk.created", f"{department.name}: {label}")
+        return Response({"id": kiosk.pk, "activation_code": str(kiosk.activation_code),
+                         "message": "Open the kiosk page on the tablet and enter this one-time activation code."}, status=201)
+
+
+class KioskAdminDetail(APIView):
+    permission_classes = [IsAuthenticated, HasAnyPerm]
+    required_perms = ["accounts.device_manage"]
+
+    def post(self, request, pk):
+        kiosk = DepartmentKiosk.objects.filter(pk=pk).first()
+        if not kiosk:
+            raise DomainError("NOT_FOUND", "Department kiosk not found.", 404)
+        action = request.data.get("action")
+        if action == "revoke":
+            kiosk.status = DepartmentKiosk.Status.REVOKED
+            kiosk.save(update_fields=["status"])
+            log(request, request.user, "kiosk.revoked", f"{kiosk.department.name}: {kiosk.label}")
+            return Response({"status": kiosk.status})
+        if action == "delete":
+            # A kiosk that has ever been activated may have attendance evidence
+            # or audit entries associated with it, so it must be revoked instead.
+            if (kiosk.status != DepartmentKiosk.Status.PENDING or kiosk.binding_hash or
+                    kiosk.activated_at or kiosk.last_seen_at):
+                raise DomainError("KIOSK_DELETE_RESTRICTED", "Only a kiosk that has never been activated can be deleted. Revoke this kiosk to preserve its attendance history.", 409)
+            description = f"{kiosk.department.name}: {kiosk.label}"
+            kiosk.delete()
+            log(request, request.user, "kiosk.deleted", description)
+            return Response(status=204)
+        if action == "reset":
+            kiosk.status, kiosk.binding_hash, kiosk.activated_at = DepartmentKiosk.Status.PENDING, None, None
+            kiosk.activation_code = uuid.uuid4()
+            kiosk.save(update_fields=["status", "binding_hash", "activated_at", "activation_code"])
+            log(request, request.user, "kiosk.reset", f"{kiosk.department.name}: {kiosk.label}")
+            return Response({"status": kiosk.status, "activation_code": str(kiosk.activation_code),
+                             "message": "Enter this replacement activation code on the tablet."})
+        raise DomainError("INVALID_ACTION", "Action must be revoke or reset.")
 
 
 class FaceEnroll(APIView):
@@ -595,6 +798,22 @@ class CampusViewSet(viewsets.ModelViewSet):
         name = instance.name
         instance.delete()
         log(self.request, self.request.user, "campus.deleted", name)
+
+
+class CampusAreaBoundaryImport(APIView):
+    """Read a GIS boundary before the client creates a physical campus area."""
+    permission_classes = [IsAuthenticated, HasAnyPerm]
+    required_perms = ["accounts.geofence_manage"]
+    parser_classes = [MultiPartParser]
+
+    def post(self, request):
+        upload = request.FILES.get("file")
+        if not upload:
+            raise DomainError("BOUNDARY_FILE_REQUIRED", "Choose a GeoJSON file or ZIP shapefile bundle.")
+        boundary, attributes = import_boundary(upload)
+        name = next((str(value).strip() for key, value in attributes.items()
+                     if key.lower() in {"name", "campus_name", "campus", "site_name"} and str(value).strip()), "")
+        return Response({"boundary": boundary, "suggested_name": name, "attributes": attributes})
 
 
 class CampusAreaViewSet(viewsets.ModelViewSet):
