@@ -79,6 +79,16 @@ function FocusCampusArea({ area }: { area: CampusArea | undefined }) {
   return null;
 }
 
+function FocusImportedBoundary({ points, version }: { points: Pt[]; version: number }) {
+  const map = useMap();
+  useEffect(() => {
+    if (!version || points.length < 3) return;
+    const bounds = L.latLngBounds(points);
+    if (bounds.isValid()) map.fitBounds(bounds, { padding: [48, 48], maxZoom: 17 });
+  }, [version]);
+  return null;
+}
+
 export default function GeofenceEditor() {
   const qc = useQueryClient();
   const { data: campuses = [] } = useQuery({
@@ -106,6 +116,7 @@ export default function GeofenceEditor() {
   const [editCampusOpen, setEditCampusOpen] = useState(false);
   const [areaOrder, setAreaOrder] = useState<number[]>([]);
   const [draggedAreaId, setDraggedAreaId] = useState<number | null>(null);
+  const [importedBoundaryVersion, setImportedBoundaryVersion] = useState(0);
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const campus = campuses.find((item) => item.id === campusId);
   const selectedArea = campus?.areas.find((item) => item.id === selectedAreaId);
@@ -198,6 +209,7 @@ export default function GeofenceEditor() {
       const { data: imported } = await api.post("/admin/campus-areas/import-boundary/", data);
       setName((current) => current || imported.suggested_name || "");
       setPoints(imported.boundary);
+      setImportedBoundaryVersion((version) => version + 1);
       setMsg({ ok: true, text: "Area boundary imported. Review the area name and save it." });
     } catch (error) {
       setMsg({ ok: false, text: errorOf(error).message });
@@ -728,6 +740,7 @@ export default function GeofenceEditor() {
               <Recentre centre={centre} paused={mode !== "idle" || !!selectedBuilding} />
               <FocusBuilding building={selectedBuilding} />
               <FocusCampusArea area={selectedArea} />
+              <FocusImportedBoundary points={points} version={importedBoundaryVersion} />
               <Clicker
                 onAdd={(point) => {
                   if (mode !== "idle") setPoints((value) => [...value, point]);
