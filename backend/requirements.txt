@@ -9,7 +9,7 @@ openpyxl==3.1.5
 Pillow==12.3.0
 reportlab==5.0.1
 gunicorn>=23,<24
-cryptography>=49,<50
+cryptography>=49.0.0
 deepface>=0.0.93
 opencv-python-headless>=4.10
 pyshp>=2.3,<3
