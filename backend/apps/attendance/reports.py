@@ -50,7 +50,7 @@ def daily_attendance_rows(report_date, department=None, campus=None, campus_name
             if checkin_location else r.campus.name
         )
         captured_building = (
-            checkin_location.geofence.name if checkin_location else "—"
+            checkin_location.geofence.name if checkin_location and checkin_location.geofence else "Campus area"
         )
         rows.append([serial, r.user.ippis_number, r.user.get_full_name(),
                     r.user.department.name if r.user.department_id else "", captured_area, captured_building,

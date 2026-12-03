@@ -1,5 +1,6 @@
 import math
 from apps.org.geometry import point_in_polygon
+from apps.core.models import get_setting
 
 
 def haversine_m(lat1, lng1, lat2, lng2):
@@ -21,7 +22,7 @@ def inside_geofence(gf, lat, lng, centre):
 
 
 def resolve_campus(user, lat, lng):
-    """Find an allowed campus building assigned to the staff member's department."""
+    """Resolve attendance location according to the configured area/building rule."""
     from apps.org.models import Campus, Geofence
     if not user.department_id:
         return None, None, None
@@ -35,6 +36,10 @@ def resolve_campus(user, lat, lng):
                              if area.is_active and point_in_polygon(lat, lng, area.boundary)}
         if not matching_area_ids:
             continue
+        if get_setting("attendance_location_scope") == "area":
+            # Area access honours the staff member's campus policy but does not
+            # require membership of a department building geofence.
+            return campus, None, None
         for gf in campus.geofences.all():
             if (not gf.is_active or gf.campus_area_id not in matching_area_ids or
                     not gf.departments.filter(pk=user.department_id).exists()):

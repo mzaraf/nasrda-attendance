@@ -55,9 +55,11 @@ def _verify_location(request, user, data, action):
                           "Please move to an open area and try again.")
     campus, geofence, dist = geo.resolve_campus(user, lat, lng)
     if not campus:
-        log(request, user, "geofence.violation", f"{action} outside assigned building or campus area",
+        scope = get_setting("attendance_location_scope")
+        required_location = "approved campus area" if scope == "area" else "assigned department building"
+        log(request, user, "geofence.violation", f"{action} outside {required_location}",
             new={"lat": lat, "lng": lng, "accuracy": acc})
-        raise DomainError("OUTSIDE_GEOFENCE", "You must be inside or close to your assigned department building to record attendance.", 403)
+        raise DomainError("OUTSIDE_GEOFENCE", f"You must be inside your {required_location} to record attendance.", 403)
 
     flags = []
     if acc < 1:
@@ -141,7 +143,8 @@ def check_in(request, user, data, kiosk=None):
         raise DomainError("ALREADY_CHECKED_IN", "You have already checked in today.", 409)
 
     _evidence(request, record, "in", data, campus, geofence, dist, device, "department_kiosk" if kiosk else method, flags, now, kiosk)
-    log(request, user, "attendance.check_in", f"{campus.name} — {geofence.name}: {record.check_in_status}",
+    location_name = geofence.name if geofence else "Campus area"
+    log(request, user, "attendance.check_in", f"{campus.name} — {location_name}: {record.check_in_status}",
         new={"record": record.pk, "flags": flags})
     return record
 
@@ -183,5 +186,6 @@ def check_out(request, user, data, kiosk=None):
             record.review_status = "review_required"
         record.save()
         _evidence(request, record, "out", data, campus, geofence, dist, device, "department_kiosk" if kiosk else method, flags, now, kiosk)
-    log(request, user, "attendance.check_out", f"{campus.name} — {geofence.name}: {status}", new={"record": record.pk})
+    location_name = geofence.name if geofence else "Campus area"
+    log(request, user, "attendance.check_out", f"{campus.name} — {location_name}: {status}", new={"record": record.pk})
     return record

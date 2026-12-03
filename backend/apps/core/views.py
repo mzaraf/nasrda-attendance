@@ -13,6 +13,7 @@ from .models import DEFAULTS, SystemSetting, get_setting
 TIME_KEYS = {"work_start", "work_end", "checkin_late_after", "checkin_closes_after", "checkout_allowed_after", "nursing_mother_checkout_after", "checkout_closes_after"}
 INTEGER_KEYS = {"grace_minutes", "overtime_after_minutes", "min_accuracy_m", "max_speed_mps", "max_devices"}
 BOOLEAN_KEYS = {"require_face_verification", "require_approved_device"}
+CHOICE_KEYS = {"attendance_location_scope": {"area", "building"}}
 
 
 class SystemSettingsView(APIView):
@@ -44,6 +45,8 @@ class SystemSettingsView(APIView):
                 value = int(value) if key != "max_speed_mps" else float(value)
             elif key in BOOLEAN_KEYS and not isinstance(value, bool):
                 raise DomainError("INVALID_SETTINGS", f"{key} must be true or false.")
+            elif key in CHOICE_KEYS and value not in CHOICE_KEYS[key]:
+                raise DomainError("INVALID_SETTINGS", f"{key} must be area or building.")
             cleaned[key] = value
 
         effective = {key: cleaned.get(key, get_setting(key)) for key in DEFAULTS}

@@ -15,6 +15,7 @@ DEFAULTS = {
     "min_accuracy_m": 100,           # reject GPS fixes worse than this
     "require_face_verification": True,
     "require_approved_device": True,
+    "attendance_location_scope": "building",  # building | area
     "max_devices": 1,
     "max_speed_mps": 70,             # ~250 km/h; faster implied movement is flagged
 }

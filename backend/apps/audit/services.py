@@ -13,6 +13,7 @@ SETTING_LABELS = {
     "max_speed_mps": "maximum travel speed (m/s)",
     "require_face_verification": "browser-camera face verification requirement",
     "require_approved_device": "approved browser/device requirement",
+    "attendance_location_scope": "attendance location rule",
     "max_devices": "maximum approved devices per staff member",
 }
 
