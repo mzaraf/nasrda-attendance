@@ -283,6 +283,7 @@ th, td { padding: 10px 12px; text-align: left; border-bottom: 1px solid #edf1f5;
 .gf-office-list { display: flex; flex-direction: column; gap: 8px; margin-top: 12px; }
 .gf-office { width: 100%; min-width: 0; padding: 8px 10px; border: 1px solid #cfd8e3; border-radius: 10px; background: #fff; color: var(--text); text-align: left; }
 .gf-office span { display: block; font-weight: 650; }
+.gf-area-sortable { cursor: grab; }.gf-area-sortable:active { cursor: grabbing; }.gf-area-sortable.dragging { opacity: .45; border-style: dashed; }.gf-area-name { display: flex !important; align-items: center; gap: 8px; }.gf-area-name i { color: #8190a6; font-size: 18px; font-style: normal; line-height: 1; letter-spacing: -3px; }
 .gf-office.active { border-color: var(--navy); background: #eef2f9; color: var(--navy); }
 .gf-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
 .gf-actions .btn { width: auto; margin: 0; padding: 10px 12px; }

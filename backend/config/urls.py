@@ -79,6 +79,7 @@ api = [
     path("admin/kiosks/", v.KioskAdminList.as_view()),
     path("admin/kiosks/<int:pk>/", v.KioskAdminDetail.as_view()),
     path("admin/campus-areas/import-boundary/", v.CampusAreaBoundaryImport.as_view()),
+    path("admin/campus-areas/reorder/", v.CampusAreaReorder.as_view()),
 
     path("admin/audit-logs/", audit_views.AuditLogList.as_view()),
     # Keep the router last: its detail route can otherwise interpret named endpoints

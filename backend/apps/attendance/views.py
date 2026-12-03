@@ -6,6 +6,7 @@ import hashlib
 import uuid
 
 from django.contrib.auth import authenticate, get_user_model, login, logout
+from django.db import transaction
 from django.db.models import Q
 from django.middleware.csrf import get_token
 from django.utils import timezone
@@ -838,6 +839,27 @@ class CampusAreaViewSet(viewsets.ModelViewSet):
         description = f"{instance.name} at {instance.campus.name}"
         instance.delete()
         log(self.request, self.request.user, "campus_area.deleted", description)
+
+
+class CampusAreaReorder(APIView):
+    """Persist the administrator's display order for one campus's physical areas."""
+    permission_classes = [IsAuthenticated, HasAnyPerm]
+    required_perms = ["accounts.geofence_manage"]
+
+    def post(self, request):
+        campus_id, area_ids = request.data.get("campus"), request.data.get("area_ids")
+        if not isinstance(area_ids, list) or not area_ids or len(area_ids) != len(set(area_ids)):
+            raise DomainError("INVALID_AREA_ORDER", "Provide each campus area once in the new order.")
+        areas = list(CampusArea.objects.filter(campus_id=campus_id, pk__in=area_ids))
+        if len(areas) != len(area_ids) or CampusArea.objects.filter(campus_id=campus_id).count() != len(area_ids):
+            raise DomainError("INVALID_AREA_ORDER", "The area order must include every area for this campus.")
+        with transaction.atomic():
+            for position, area_id in enumerate(area_ids):
+                CampusArea.objects.filter(pk=area_id).update(position=position)
+        campus = Campus.objects.get(pk=campus_id)
+        log(request, request.user, "campus_area.reordered", campus.name,
+            new={"area_order": area_ids})
+        return Response({"ok": True})
 
 
 class GeofenceViewSet(viewsets.ModelViewSet):

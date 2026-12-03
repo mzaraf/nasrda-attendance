@@ -32,12 +32,13 @@ class CampusArea(models.Model):
     name = models.CharField(max_length=120)
     boundary = models.JSONField()  # [[lat, lng], ...]
     is_active = models.BooleanField(default=True)
+    position = models.PositiveIntegerField(default=0)
     created_at = models.DateTimeField(auto_now_add=True)
     modified_at = models.DateTimeField(auto_now=True)
 
     class Meta:
         constraints = [models.UniqueConstraint(fields=["campus", "name"], name="unique_campus_area_name")]
-        ordering = ["name"]
+        ordering = ["position", "name"]
 
     def __str__(self):
         return f"{self.campus.name}: {self.name}"

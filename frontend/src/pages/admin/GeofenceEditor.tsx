@@ -103,6 +103,9 @@ export default function GeofenceEditor() {
   const [departmentPickerOpen, setDepartmentPickerOpen] = useState(false);
   const [saving, setSaving] = useState(false);
   const [newCampusOpen, setNewCampusOpen] = useState(false);
+  const [editCampusOpen, setEditCampusOpen] = useState(false);
+  const [areaOrder, setAreaOrder] = useState<number[]>([]);
+  const [draggedAreaId, setDraggedAreaId] = useState<number | null>(null);
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const campus = campuses.find((item) => item.id === campusId);
   const selectedArea = campus?.areas.find((item) => item.id === selectedAreaId);
@@ -131,6 +134,7 @@ export default function GeofenceEditor() {
   };
   useEffect(() => {
     reset();
+    setAreaOrder([]);
   }, [campusId]);
   useEffect(() => {
     if (!departmentPickerOpen) return;
@@ -159,6 +163,30 @@ export default function GeofenceEditor() {
     setPoints([]);
     setDepartmentPickerOpen(false);
     setMsg(null);
+  };
+  const orderedAreas = campus
+    ? (areaOrder.length === campus.areas.length
+        ? areaOrder.map((id) => campus.areas.find((area) => area.id === id)).filter((area): area is CampusArea => !!area)
+        : campus.areas)
+    : [];
+  const reorderAreas = async (targetId: number) => {
+    if (!campus || draggedAreaId === null || draggedAreaId === targetId) return;
+    const current = orderedAreas.map((area) => area.id);
+    const from = current.indexOf(draggedAreaId), to = current.indexOf(targetId);
+    if (from < 0 || to < 0) return;
+    const next = [...current];
+    next.splice(from, 1);
+    next.splice(to, 0, draggedAreaId);
+    setAreaOrder(next);
+    setDraggedAreaId(null);
+    try {
+      await api.post("/admin/campus-areas/reorder/", { campus: campus.id, area_ids: next });
+      await qc.invalidateQueries({ queryKey: ["campuses"] });
+      setMsg({ ok: true, text: "Campus area order saved." });
+    } catch (error) {
+      setAreaOrder([]);
+      setMsg({ ok: false, text: errorOf(error).message });
+    }
   };
   const importAreaBoundary = async (file?: File) => {
     if (!file) return;
@@ -391,6 +419,9 @@ export default function GeofenceEditor() {
         </button>
         {campus && (
           <>
+            <button className="btn" onClick={() => setEditCampusOpen(true)} title="Edit campus name">
+              Edit name
+            </button>
             <button className="btn" onClick={newArea} title="Add campus area">
               + Area
             </button>
@@ -414,15 +445,21 @@ export default function GeofenceEditor() {
             <section className="gf-offices card">
               <div>
                 <h3>Campus areas</h3>
+                {campus.areas.length > 1 && <small className="muted">Drag an area up or down to arrange the list.</small>}
               </div>
               <div className="gf-office-list">
-                {campus.areas.map((area) => (
+                {orderedAreas.map((area) => (
                   <button
                     key={area.id}
-                    className={`gf-office ${selectedAreaId === area.id ? "active" : ""}`}
+                    draggable
+                    onDragStart={() => setDraggedAreaId(area.id)}
+                    onDragEnd={() => setDraggedAreaId(null)}
+                    onDragOver={(event) => event.preventDefault()}
+                    onDrop={() => void reorderAreas(area.id)}
+                    className={`gf-office gf-area-sortable ${selectedAreaId === area.id ? "active" : ""} ${draggedAreaId === area.id ? "dragging" : ""}`}
                     onClick={() => selectArea(area)}
                   >
-                    <span>{area.name}</span>
+                    <span className="gf-area-name"><i aria-hidden="true">⠿</i>{area.name}</span>
                     <small>{area.is_active ? "Active" : "Disabled"}</small>
                   </button>
                 ))}
@@ -784,6 +821,50 @@ export default function GeofenceEditor() {
           }}
         />
       )}
+      {campus && editCampusOpen && (
+        <EditCampusNameModal
+          campus={campus}
+          onClose={() => setEditCampusOpen(false)}
+          onSaved={async () => {
+            setEditCampusOpen(false);
+            await qc.invalidateQueries({ queryKey: ["campuses"] });
+            setMsg({ ok: true, text: "Campus name updated." });
+          }}
+        />
+      )}
+    </div>
+  );
+}
+
+function EditCampusNameModal({ campus, onClose, onSaved }: { campus: Campus; onClose: () => void; onSaved: () => Promise<void> }) {
+  const [name, setName] = useState(campus.name);
+  const [message, setMessage] = useState("");
+  const [busy, setBusy] = useState(false);
+  const save = async () => {
+    const nextName = name.trim();
+    if (!nextName || nextName === campus.name) return;
+    setBusy(true);
+    setMessage("");
+    try {
+      await api.patch(`/admin/campuses/${campus.id}/`, { name: nextName });
+      await onSaved();
+    } catch (error) {
+      setMessage(errorOf(error).message);
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <div className="sheet-backdrop" onClick={onClose}>
+      <div className="sheet" onClick={(event) => event.stopPropagation()} style={{ maxWidth: 480, margin: "0 auto" }}>
+        <h3>Edit campus name</h3>
+        <label htmlFor="campus-name">Campus name</label>
+        <input id="campus-name" value={name} autoFocus onChange={(event) => setName(event.target.value)} />
+        <p className="muted" style={{ fontSize: 12 }}>This changes only the organisational campus name. Its areas, buildings, staff assignments, and attendance history remain unchanged.</p>
+        {message && <div className="alert error">{message}</div>}
+        <button className="btn primary" disabled={busy || !name.trim() || name.trim() === campus.name} onClick={save}>{busy ? "Saving…" : "Save name"}</button>
+        <button className="btn" disabled={busy} onClick={onClose}>Cancel</button>
+      </div>
     </div>
   );
 }
