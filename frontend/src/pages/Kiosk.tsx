@@ -70,7 +70,26 @@ export default function Kiosk() {
       reset();
     } catch (e) { setMessage(e instanceof Error ? e.message : errorOf(e).message); } finally { setBusy(false); }
   };
-  if (!info) return <main className="kiosk"><div className="card kiosk-card"><img src="/logo.png" className="logo-img" alt="NASRDA" /><h1>Activate department kiosk</h1><p className="muted">An administrator must create this kiosk and provide its one-time activation code.</p><label>Activation code</label><input value={activation} onChange={(e) => setActivation(e.target.value)} autoComplete="off" /><button className="btn primary" disabled={busy || !activation} onClick={activate}>{busy ? "Activating…" : "Activate kiosk"}</button>{message && <div className="alert error">{message}</div>}</div></main>;
+  if (!info) return (
+    <main className="kiosk kiosk-activation-page">
+      <section className="kiosk-activation-card" aria-label="Department kiosk activation">
+        <header className="kiosk-activation-brand">
+          <img src="/logo.png" alt="NASRDA" />
+          <div><p>NASRDA Staff Attendance</p><h1>Department kiosk setup</h1></div>
+        </header>
+        <div className="kiosk-activation-body">
+          <div className="kiosk-activation-icon" aria-hidden="true">▣</div>
+          <h2>Activate this kiosk</h2>
+          <p>Enter the one-time activation code issued by an administrator to securely assign this device to a department and campus.</p>
+          <label htmlFor="kiosk-activation-code">Activation code</label>
+          <input id="kiosk-activation-code" value={activation} placeholder="Paste the activation code" onChange={(e) => setActivation(e.target.value)} autoComplete="off" spellCheck={false} />
+          <button className="btn primary" disabled={busy || !activation.trim()} onClick={activate}>{busy ? "Activating kiosk…" : "Activate kiosk"}</button>
+          {message && <div className="alert error">{message}</div>}
+        </div>
+        <footer><span aria-hidden="true">●</span> This device will be linked only after successful activation.</footer>
+      </section>
+    </main>
+  );
   const chooseMode = (next: "attendance" | "enrol") => { reset(); setMessage(""); setMode(next); };
   const isSuccess = message.includes("recorded") || message.includes("registered") || message.includes("already registered");
   const activeWindow = action === "check-in" ? availability?.check_in : availability?.check_out;
@@ -97,17 +116,22 @@ export default function Kiosk() {
               <button role="tab" aria-selected={action === "check-out"} className={action === "check-out" ? "active" : ""} disabled={!!availability && !availability.check_out.available} onClick={() => { setAction("check-out"); setMessage(""); }}>Check out</button>
             </div>}
           </div>
-          <div className="kiosk-form">
-            <label htmlFor="kiosk-ippis">IPPIS number</label>
-            <input id="kiosk-ippis" value={ippis} inputMode="numeric" autoComplete="off" placeholder="Enter IPPIS number" onChange={(e) => setIppis(e.target.value)} />
-            {mode === "attendance" && activeWindow && <p className={`kiosk-window ${activeWindow.available ? "open" : "closed"}`}>{activeWindow.message}</p>}
-            {mode === "enrol" && <><label htmlFor="kiosk-password">Password</label><input id="kiosk-password" type="password" value={password} autoComplete="off" placeholder="Enter staff password" onChange={(e) => setPassword(e.target.value)} /></>}
-            <div className="kiosk-camera-wrap">
+          <div className="kiosk-workspace">
+            <div className="kiosk-form">
+              <div className="kiosk-step"><span>1</span><b>Staff details</b></div>
+              <label htmlFor="kiosk-ippis">IPPIS number</label>
+              <input id="kiosk-ippis" value={ippis} inputMode="numeric" autoComplete="off" placeholder="Enter IPPIS number" onChange={(e) => setIppis(e.target.value)} />
+              {mode === "attendance" && activeWindow && <p className={`kiosk-window ${activeWindow.available ? "open" : "closed"}`}>{activeWindow.message}</p>}
+              {mode === "enrol" && <><label htmlFor="kiosk-password">Password</label><input id="kiosk-password" type="password" value={password} autoComplete="off" placeholder="Enter staff password" onChange={(e) => setPassword(e.target.value)} /></>}
+              <div className="kiosk-step kiosk-step-camera"><span>2</span><b>Live verification</b></div>
+              {!cameraReady ? <button className="btn kiosk-camera-button" disabled={busy || (mode === "attendance" && !!activeWindow && !activeWindow.available)} onClick={startCamera}>Open camera</button> : <button className="btn primary kiosk-submit" disabled={busy || (mode === "attendance" && !!activeWindow && !activeWindow.available)} onClick={submit}>{busy ? "Verifying…" : mode === "enrol" ? "Capture and register face" : action === "check-in" ? "Capture and check in" : "Capture and check out"}</button>}
+              {message && <div className={`alert ${isSuccess ? "success" : "error"}`}>{message}</div>}
+            </div>
+            <aside className="kiosk-camera-wrap">
               <div className="kiosk-camera-label"><span className={cameraReady ? "kiosk-status ready" : "kiosk-status"} />{cameraReady ? "Camera ready" : "Camera required"}</div>
               <div className="face-preview kiosk-camera"><video ref={video} muted playsInline /></div>
-            </div>
-            {!cameraReady ? <button className="btn kiosk-camera-button" disabled={busy || (mode === "attendance" && !!activeWindow && !activeWindow.available)} onClick={startCamera}>Open camera</button> : <button className="btn primary kiosk-submit" disabled={busy || (mode === "attendance" && !!activeWindow && !activeWindow.available)} onClick={submit}>{busy ? "Verifying…" : mode === "enrol" ? "Capture and register face" : action === "check-in" ? "Capture and check in" : "Capture and check out"}</button>}
-            {message && <div className={`alert ${isSuccess ? "success" : "error"}`}>{message}</div>}
+              <p className="kiosk-camera-help">Position your face inside the frame and look directly at the camera.</p>
+            </aside>
           </div>
         </div>
       </section>
