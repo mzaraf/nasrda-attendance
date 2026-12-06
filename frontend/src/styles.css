@@ -286,6 +286,8 @@ th, td { padding: 10px 12px; text-align: left; border-bottom: 1px solid #edf1f5;
 .gf-area-sortable { cursor: grab; }.gf-area-sortable:active { cursor: grabbing; }.gf-area-sortable.dragging { opacity: .45; border-style: dashed; }.gf-area-name { display: flex !important; align-items: center; gap: 8px; }.gf-area-name i { color: #8190a6; font-size: 18px; font-style: normal; line-height: 1; letter-spacing: -3px; }
 .gf-office.active { border-color: var(--navy); background: #eef2f9; color: var(--navy); }
 .gf-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+.gf-coordinate-entry { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto; gap: 8px; align-items: end; margin-top: 4px; }.gf-coordinate-entry input { min-width: 0; margin: 0; }.gf-coordinate-entry .btn { width: auto; min-height: 44px; height: 44px; margin: 0; padding-top: 0; padding-bottom: 0; white-space: nowrap; }
+@media (max-width: 640px) { .gf-coordinate-entry { grid-template-columns: 1fr 1fr; }.gf-coordinate-entry .btn { grid-column: 1 / -1; width: 100%; } }
 .gf-actions .btn { width: auto; margin: 0; padding: 10px 12px; }
 .gf-state-actions { display: inline-flex; flex: 0 0 auto; gap: 8px; }
 .gf-department-picker { position: relative; margin-top: 2px; }

@@ -79,10 +79,14 @@ function FocusCampusArea({ area }: { area: CampusArea | undefined }) {
   return null;
 }
 
-function FocusImportedBoundary({ points, version }: { points: Pt[]; version: number }) {
+function FocusDraftBoundary({ points, version }: { points: Pt[]; version: number }) {
   const map = useMap();
   useEffect(() => {
-    if (!version || points.length < 3) return;
+    if (!version || !points.length) return;
+    if (points.length === 1) {
+      map.setView(points[0], 17);
+      return;
+    }
     const bounds = L.latLngBounds(points);
     if (bounds.isValid()) map.fitBounds(bounds, { padding: [48, 48], maxZoom: 17 });
   }, [version]);
@@ -116,7 +120,9 @@ export default function GeofenceEditor() {
   const [editCampusOpen, setEditCampusOpen] = useState(false);
   const [areaOrder, setAreaOrder] = useState<number[]>([]);
   const [draggedAreaId, setDraggedAreaId] = useState<number | null>(null);
-  const [importedBoundaryVersion, setImportedBoundaryVersion] = useState(0);
+  const [draftBoundaryVersion, setDraftBoundaryVersion] = useState(0);
+  const [coordinateLatitude, setCoordinateLatitude] = useState("");
+  const [coordinateLongitude, setCoordinateLongitude] = useState("");
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const campus = campuses.find((item) => item.id === campusId);
   const selectedArea = campus?.areas.find((item) => item.id === selectedAreaId);
@@ -141,6 +147,8 @@ export default function GeofenceEditor() {
     setBuildingAreaId("");
     setDepartmentIds([]);
     setDepartmentPickerOpen(false);
+    setCoordinateLatitude("");
+    setCoordinateLongitude("");
     setMsg(null);
   };
   useEffect(() => {
@@ -172,6 +180,8 @@ export default function GeofenceEditor() {
     setSelectedBuildingId(null);
     setName("");
     setPoints([]);
+    setCoordinateLatitude("");
+    setCoordinateLongitude("");
     setDepartmentPickerOpen(false);
     setMsg(null);
   };
@@ -209,13 +219,26 @@ export default function GeofenceEditor() {
       const { data: imported } = await api.post("/admin/campus-areas/import-boundary/", data);
       setName((current) => current || imported.suggested_name || "");
       setPoints(imported.boundary);
-      setImportedBoundaryVersion((version) => version + 1);
+      setDraftBoundaryVersion((version) => version + 1);
       setMsg({ ok: true, text: "Area boundary imported. Review the area name and save it." });
     } catch (error) {
       setMsg({ ok: false, text: errorOf(error).message });
     } finally {
       setSaving(false);
     }
+  };
+  const addCoordinatePoint = () => {
+    const latitude = Number(coordinateLatitude);
+    const longitude = Number(coordinateLongitude);
+    if (!Number.isFinite(latitude) || !Number.isFinite(longitude) || latitude < -90 || latitude > 90 || longitude < -180 || longitude > 180) {
+      setMsg({ ok: false, text: "Enter a valid latitude (-90 to 90) and longitude (-180 to 180)." });
+      return;
+    }
+    setPoints((current) => [...current, [latitude, longitude]]);
+    setCoordinateLatitude("");
+    setCoordinateLongitude("");
+    setDraftBoundaryVersion((version) => version + 1);
+    setMsg(null);
   };
   const selectBuilding = (building: Geofence) => {
     setMode("building");
@@ -530,6 +553,13 @@ export default function GeofenceEditor() {
                     <input type="file" accept=".geojson,.json,.zip,application/geo+json,application/json,application/zip" disabled={saving} onChange={(event) => importAreaBoundary(event.target.files?.[0])} />
                     <small className="muted">Use GeoJSON, or a ZIP containing .shp and .shx files (.dbf is optional).</small>
                   </>}
+                  <label>Add boundary point by coordinates</label>
+                  <div className="gf-coordinate-entry">
+                    <input aria-label="Latitude" value={coordinateLatitude} inputMode="decimal" placeholder="Latitude, e.g. 9.0579" onChange={(event) => setCoordinateLatitude(event.target.value)} onKeyDown={(event) => { if (event.key === "Enter") addCoordinatePoint(); }} />
+                    <input aria-label="Longitude" value={coordinateLongitude} inputMode="decimal" placeholder="Longitude, e.g. 7.4951" onChange={(event) => setCoordinateLongitude(event.target.value)} onKeyDown={(event) => { if (event.key === "Enter") addCoordinatePoint(); }} />
+                    <button type="button" className="btn" disabled={saving || !coordinateLatitude || !coordinateLongitude} onClick={addCoordinatePoint}>Add point</button>
+                  </div>
+                  <small className="muted">You can add points here one by one, click points directly on the map, or combine either method with an imported boundary.</small>
                   <div className="gf-actions">
                     <button
                       className="btn"
@@ -740,7 +770,7 @@ export default function GeofenceEditor() {
               <Recentre centre={centre} paused={mode !== "idle" || !!selectedBuilding} />
               <FocusBuilding building={selectedBuilding} />
               <FocusCampusArea area={selectedArea} />
-              <FocusImportedBoundary points={points} version={importedBoundaryVersion} />
+              <FocusDraftBoundary points={points} version={draftBoundaryVersion} />
               <Clicker
                 onAdd={(point) => {
                   if (mode !== "idle") setPoints((value) => [...value, point]);
