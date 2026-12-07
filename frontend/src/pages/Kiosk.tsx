@@ -74,7 +74,7 @@ export default function Kiosk() {
         setMessage(action === "check-in" ? `Check-in recorded at ${new Date(data.check_in_at).toLocaleTimeString()}.` : `Check-out recorded at ${new Date(data.check_out_at).toLocaleTimeString()}.`);
       }
       reset();
-    } catch (e) { setMessage(e instanceof Error ? e.message : errorOf(e).message); } finally { setBusy(false); }
+    } catch (e) { setMessage(errorOf(e).message); } finally { setBusy(false); }
   };
   if (!info) return (
     <main className="kiosk kiosk-activation-page">
