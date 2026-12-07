@@ -6,11 +6,17 @@ type KioskInfo = { label: string; department: string; campus: string };
 type KioskAvailability = { check_in: { available: boolean; message: string }; check_out: { available: boolean; message: string } };
 
 function location(): Promise<{ latitude: number; longitude: number; accuracy: number }> {
-  return new Promise((resolve, reject) => navigator.geolocation?.getCurrentPosition(
-    (p) => resolve({ latitude: p.coords.latitude, longitude: p.coords.longitude, accuracy: p.coords.accuracy }),
-    () => reject(new Error("Location is required to record attendance. Enable location for this kiosk and try again.")),
-    { enableHighAccuracy: true, timeout: 15000, maximumAge: 0 },
-  ) ?? reject(new Error("This browser does not support location services.")));
+  return new Promise((resolve, reject) => {
+    if (!navigator.geolocation) {
+      reject(new Error("This browser does not support location services."));
+      return;
+    }
+    navigator.geolocation.getCurrentPosition(
+      (p) => resolve({ latitude: p.coords.latitude, longitude: p.coords.longitude, accuracy: p.coords.accuracy }),
+      () => reject(new Error("Location is required to record attendance. Enable location for this kiosk and try again.")),
+      { enableHighAccuracy: true, timeout: 15000, maximumAge: 0 },
+    );
+  });
 }
 
 export default function Kiosk() {
