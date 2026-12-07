@@ -52,9 +52,9 @@ export default function Kiosk() {
   };
   const image = () => {
     if (!video.current?.videoWidth) throw new Error("Camera is still starting. Please wait.");
-    const canvas = document.createElement("canvas"); const max = 540; const scale = Math.min(1, max / Math.max(video.current.videoWidth, video.current.videoHeight));
+    const canvas = document.createElement("canvas"); const max = 400; const scale = Math.min(1, max / Math.max(video.current.videoWidth, video.current.videoHeight));
     canvas.width = Math.round(video.current.videoWidth * scale); canvas.height = Math.round(video.current.videoHeight * scale);
-    canvas.getContext("2d")?.drawImage(video.current, 0, 0, canvas.width, canvas.height); return canvas.toDataURL("image/jpeg", .82);
+    canvas.getContext("2d")?.drawImage(video.current, 0, 0, canvas.width, canvas.height); return canvas.toDataURL("image/jpeg", .76);
   };
   const submit = async () => {
     if (!ippis.trim()) return setMessage("Enter the staff IPPIS number.");

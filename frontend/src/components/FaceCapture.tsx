@@ -33,13 +33,13 @@ export default function FaceCapture({ mode, action, onComplete, onClose }: Props
   }, [action, mode]);
   const capture = async () => {
     if (!video.current || !video.current.videoWidth) return setError("Camera is still starting. Please wait.");
-    const maxDimension = 540;
+    const maxDimension = 400;
     const scale = Math.min(1, maxDimension / Math.max(video.current.videoWidth, video.current.videoHeight));
     const canvas = document.createElement("canvas");
     canvas.width = Math.max(1, Math.round(video.current.videoWidth * scale));
     canvas.height = Math.max(1, Math.round(video.current.videoHeight * scale));
     canvas.getContext("2d")?.drawImage(video.current, 0, 0, canvas.width, canvas.height);
-    const next = [...images, canvas.toDataURL("image/jpeg", 0.82)]; setImages(next); setError("");
+    const next = [...images, canvas.toDataURL("image/jpeg", 0.76)]; setImages(next); setError("");
     if (next.length < 1) return;
     setBusy(true);
     try {

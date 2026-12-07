@@ -19,6 +19,11 @@ from apps.core.errors import DomainError
 
 
 MAX_IMAGE_BYTES = 3 * 1024 * 1024
+MAX_INFERENCE_DIMENSION = 480
+
+
+def _env_enabled(name, default="true"):
+    return os.environ.get(name, default).lower() in {"1", "true", "yes"}
 
 
 def _fernet():
@@ -62,6 +67,10 @@ def _image(value: str):
         from PIL import Image
         import numpy as np
         image = Image.open(io.BytesIO(raw)).convert("RGB")
+        # Camera frames are often much larger than face models need. Downscale
+        # before decoding to NumPy so uploads from web, kiosk, and future native
+        # apps take the same fast inference path.
+        image.thumbnail((MAX_INFERENCE_DIMENSION, MAX_INFERENCE_DIMENSION))
         return np.asarray(image)
     except Exception:
         raise DomainError("INVALID_FACE_CAPTURE", "The camera image is invalid.")
@@ -84,6 +93,9 @@ def warmup() -> None:
     """
     try:
         _deepface().build_model("ArcFace")
+        if _env_enabled("FACE_ANTI_SPOOFING"):
+            from deepface.modules import modeling
+            modeling.build_model(task="spoofing", model_name="Fasnet")
     except Exception:
         return
 
@@ -91,10 +103,18 @@ def warmup() -> None:
 def _embedding(image) -> list[float]:
     DeepFace = _deepface()
     try:
-        faces = DeepFace.extract_faces(image, detector_backend="retinaface", enforce_detection=True, anti_spoofing=True)
+        # OpenCV detects a clear, front-facing kiosk/mobile face dramatically
+        # faster than RetinaFace on CPU. Passive anti-spoofing stays enabled by
+        # default and can be deliberately changed only through deployment config.
+        faces = DeepFace.extract_faces(
+            image,
+            detector_backend=os.environ.get("FACE_DETECTOR_BACKEND", "opencv"),
+            enforce_detection=True,
+            anti_spoofing=_env_enabled("FACE_ANTI_SPOOFING"),
+        )
         if len(faces) != 1:
             raise DomainError("FACE_CAPTURE_INVALID", "Show exactly one face clearly to the camera.")
-        if not faces[0].get("is_real", False):
+        if _env_enabled("FACE_ANTI_SPOOFING") and not faces[0].get("is_real", False):
             raise DomainError("LIVENESS_FAILED", "We could not confirm a live face. Please try again without a photo or screen.", 403)
         result = DeepFace.represent(faces[0]["face"], model_name="ArcFace", detector_backend="skip", enforce_detection=False)
         return [float(value) for value in result[0]["embedding"]]
@@ -126,7 +146,9 @@ def verify(images: list[str], encrypted_template: str) -> float:
         raise DomainError("FACE_VERIFICATION_INCOMPLETE", "Capture one clear, live camera image to continue.")
     template = decrypt_template(encrypted_template)
     distance = _distance(_embedding(_image(images[0])), template)
-    threshold = float(os.environ.get("FACE_MATCH_THRESHOLD", "0.35"))
+    threshold = float(os.environ.get("FACE_MATCH_THRESHOLD", "0.42"))
+    if not 0.1 <= threshold <= 0.7:
+        raise DomainError("FACE_CONFIGURATION_INVALID", "Face-match threshold must be between 0.10 and 0.70.", 503)
     if distance > threshold:
-        raise DomainError("FACE_NOT_RECOGNISED", "Your face could not be matched. Improve lighting and try again, or contact an administrator.", 403)
+        raise DomainError("FACE_NOT_RECOGNISED", "Your face could not be matched. Look directly at the camera and try again. If this keeps happening, re-enrol your face profile or contact an administrator.", 403)
     return distance
