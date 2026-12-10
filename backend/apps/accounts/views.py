@@ -251,6 +251,14 @@ def mark_duplicate_import_ippis(rows):
         row["valid"] = not row["errors"]
 
 
+def mark_duplicate_import_emails(rows):
+    counts = Counter(row["email"] for row in rows if row["email"])
+    for row in rows:
+        if row["email"] and counts[row["email"]] > 1:
+            row["errors"].append("Duplicate email address within this file")
+        row["valid"] = not row["errors"]
+
+
 def staff_import_email_is_valid(email):
     try:
         validate_email(email)
@@ -300,7 +308,8 @@ class StaffImportPreview(APIView):
         idx = {h: i for i, h in enumerate(headers)}
 
         from apps.org.models import Campus, Department
-        existing = set(User.objects.values_list("ippis_number", flat=True))
+        existing_ippis = set(User.objects.values_list("ippis_number", flat=True))
+        existing_emails = {"".join(str(email).split()).lower() for email in User.objects.values_list("email", flat=True)}
         depts = {d.name: d for d in Department.objects.all()}
         campuses = {c.name: c for c in Campus.objects.all()}
         roles = {role.name: role for role in Group.objects.all()}
@@ -352,11 +361,14 @@ class StaffImportPreview(APIView):
             unknown_roles = [name for name in row["role_names"] if name not in roles]
             if unknown_roles:
                 errors.append(f"Unknown role(s): {', '.join(unknown_roles)}")
-            if row["ippis_number"] and row["ippis_number"] in existing:
+            if row["ippis_number"] and row["ippis_number"] in existing_ippis:
                 errors.append("IPPIS number is already registered in the system")
+            if row["email"] and row["email"] in existing_emails:
+                errors.append("Email address is already registered in the system")
             rows.append({**row, "errors": errors, "valid": not errors})
 
         mark_duplicate_import_ippis(rows)
+        mark_duplicate_import_emails(rows)
 
         token = str(uuid.uuid4())
         cache.set(f"staff_import:{token}", rows, 600)     # 10 minutes to review, then re-upload
@@ -384,7 +396,9 @@ class StaffImportCommit(APIView):
         created = 0
         with transaction.atomic():
             for row in rows:
-                if not row["valid"] or User.objects.filter(ippis_number=row["ippis_number"]).exists():
+                if not row["valid"] or User.objects.filter(
+                    Q(ippis_number=row["ippis_number"]) | Q(email__iexact=row["email"])
+                ).exists():
                     continue
                 u = User(ippis_number=row["ippis_number"], first_name=row["first_name"],
                          last_name=row["last_name"], file_number=row.get("file_number", ""), middle_name=row.get("middle_name", ""),
