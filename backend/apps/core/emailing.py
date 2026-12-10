@@ -2,7 +2,7 @@
 import logging
 
 from django.conf import settings
-from django.core.mail import send_mail
+from django.core.mail import EmailMessage, get_connection, send_mail
 
 logger = logging.getLogger(__name__)
 
@@ -33,3 +33,31 @@ def send_credentials(user, password, reason="Your account has been created"):
         "Please sign in and change this password immediately.\n\nNASRDA Staff Attendance System",
         [user.email],
     )
+
+
+def send_credentials_batch(users, password, reason="Your account has been created"):
+    """Deliver bulk-import credentials over one SMTP connection.
+
+    This must be called only after the staff database transaction commits: an
+    email cannot be undone if a later database operation rolls back.
+    """
+    users = [user for user in users if user.email]
+    if not users or not getattr(settings, "EMAIL_HOST", "") or not getattr(settings, "DEFAULT_FROM_EMAIL", ""):
+        return 0
+    messages = [
+        EmailMessage(
+            "NASRDA Staff Attendance account details",
+            f"Hello {user.get_full_name() or user.ippis_number},\n\n{reason}.\n\n"
+            f"Username (IPPIS Number): {user.ippis_number}\nPassword: {password}\n\n"
+            "Please sign in and change this password immediately.\n\nNASRDA Staff Attendance System",
+            settings.DEFAULT_FROM_EMAIL,
+            [user.email],
+        )
+        for user in users
+    ]
+    try:
+        # One connection avoids opening an SMTP session for every staff member.
+        return get_connection().send_messages(messages)
+    except Exception:
+        logger.exception("Bulk credential email delivery failed")
+        return 0

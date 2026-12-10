@@ -21,7 +21,7 @@ from rest_framework.throttling import ScopedRateThrottle
 
 from apps.audit.services import log
 from apps.core.errors import DomainError
-from apps.core.emailing import INITIAL_STAFF_PASSWORD, send_credentials, send_email
+from apps.core.emailing import INITIAL_STAFF_PASSWORD, send_credentials, send_credentials_batch, send_email
 from .scope import HasAnyPerm, scoped_staff
 from .serializers import PermissionSerializer, RoleSerializer, StaffSerializer
 
@@ -394,6 +394,7 @@ class StaffImportCommit(APIView):
         campuses = {c.name: c for c in Campus.objects.all()}
         roles = {role.name: role for role in Group.objects.all()}
         created = 0
+        created_users = []
         with transaction.atomic():
             for row in rows:
                 if not row["valid"] or User.objects.filter(
@@ -415,8 +416,11 @@ class StaffImportCommit(APIView):
                 if u.campus_policy == User.CampusPolicy.APPROVED:
                     u.secondary_campuses.set([campuses[name] for name in row.get("secondary_campus_names", [])])
                 u.groups.set([roles[name] for name in row.get("role_names", [])])
-                send_credentials(u, INITIAL_STAFF_PASSWORD)
+                created_users.append(u)
                 created += 1
+        # The transaction has committed. Email delivery can no longer cause
+        # successful staff creation to be rolled back.
+        send_credentials_batch(created_users, INITIAL_STAFF_PASSWORD)
         cache.delete(f"staff_import:{token}")
         log(request, request.user, "staff.bulk_import", f"{created} staff created")
         return Response({"created": created})
