@@ -213,6 +213,28 @@ POLICY_VALUES = {
 }
 
 
+def normalize_staff_import_identity(row):
+    """Apply the organisation's canonical staff-import formatting."""
+    # Keep words readable in every text field: trim the cell and collapse any
+    # repeated spaces, tabs, or line breaks between words to one normal space.
+    for field, value in row.items():
+        if field not in {"email", "phone"} and isinstance(value, str):
+            row[field] = " ".join(value.split())
+    for field in ("first_name", "last_name", "middle_name", "file_number"):
+        row[field] = row[field].strip().upper()
+    row["email"] = "".join(row["email"].split()).lower()
+    phone = "".join(row["phone"].split())
+    if phone.startswith("+234"):
+        phone = f"0{phone[4:]}"
+    elif phone.startswith("234"):
+        phone = f"0{phone[3:]}"
+    elif phone and not phone.startswith("0"):
+        phone = f"0{phone}"
+    row["phone"] = phone
+    row["designation"] = " ".join(row["designation"].split())
+    return row
+
+
 class StaffImportPreview(APIView):
     """Step 1 of 2: parse and validate, but do not write anything to the database yet."""
     permission_classes = [IsAuthenticated, HasAnyPerm]
@@ -266,6 +288,7 @@ class StaffImportPreview(APIView):
                 return value_at(raw, idx[source_column]) if source_column in idx else ""
 
             row = {COLUMN_KEYS.get(c, c.lower().replace(" ", "_")): get(c) for c in REQUIRED_COLUMNS + OPTIONAL_COLUMNS}
+            normalize_staff_import_identity(row)
             errors = []
             if not row["ippis_number"]:
                 errors.append("Missing IPPIS Number")

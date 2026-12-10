@@ -1,3 +1,38 @@
-from django.test import TestCase
+from django.test import SimpleTestCase
 
-# Create your tests here.
+from .views import normalize_staff_import_identity
+
+
+
+class StaffImportNormalizationTests(SimpleTestCase):
+    def test_identity_fields_are_uppercase_and_trimmed(self):
+        row = {
+            "first_name": " Mary Ann ",
+            "last_name": " O k a f o r ",
+            "middle_name": " Ada ",
+            "file_number": " FI LE - 01 ",
+            "email": " Ada . Okafor@Example.COM ",
+            "phone": " 803 123 4567 ",
+            "designation": "  Senior   Research   Officer  ",
+            "department": "  Space   Science  ",
+            "role": "  Staff   Manager  ",
+        }
+
+        normalize_staff_import_identity(row)
+
+        self.assertEqual(row["first_name"], "MARY ANN")
+        self.assertEqual(row["last_name"], "O K A F O R")
+        self.assertEqual(row["middle_name"], "ADA")
+        self.assertEqual(row["file_number"], "FI LE - 01")
+        self.assertEqual(row["email"], "ada.okafor@example.com")
+        self.assertEqual(row["phone"], "08031234567")
+        self.assertEqual(row["designation"], "Senior Research Officer")
+        self.assertEqual(row["department"], "Space Science")
+        self.assertEqual(row["role"], "Staff Manager")
+
+    def test_nigerian_country_code_phone_is_converted_to_leading_zero(self):
+        row = {"first_name": "Ada", "last_name": "Okafor", "middle_name": "", "file_number": "", "email": "ada@example.com", "phone": "+2348031234567", "designation": ""}
+
+        normalize_staff_import_identity(row)
+
+        self.assertEqual(row["phone"], "08031234567")
