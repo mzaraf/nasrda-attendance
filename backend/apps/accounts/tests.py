@@ -27,7 +27,7 @@ class StaffImportNormalizationTests(SimpleTestCase):
         self.assertEqual(row["file_number"], "FI LE - 01")
         self.assertEqual(row["email"], "ada.okafor@example.com")
         self.assertEqual(row["phone"], "08031234567")
-        self.assertEqual(row["designation"], "Senior Research Officer")
+        self.assertEqual(row["designation"], "SENIOR RESEARCH OFFICER")
         self.assertEqual(row["department"], "Space Science")
         self.assertEqual(row["role"], "Staff Manager")
         self.assertEqual(row["grade_level"], "GL08")

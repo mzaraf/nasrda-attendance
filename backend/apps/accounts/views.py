@@ -21,7 +21,7 @@ from rest_framework.throttling import ScopedRateThrottle
 
 from apps.audit.services import log
 from apps.core.errors import DomainError
-from apps.core.emailing import INITIAL_STAFF_PASSWORD, send_credentials, send_credentials_batch, send_email
+from apps.core.emailing import INITIAL_STAFF_PASSWORD, send_credentials, send_credentials_batch_async, send_email
 from .scope import HasAnyPerm, scoped_staff
 from .serializers import PermissionSerializer, RoleSerializer, StaffSerializer
 
@@ -236,7 +236,7 @@ def normalize_staff_import_identity(row):
     elif phone and not phone.startswith("0"):
         phone = f"0{phone}"
     row["phone"] = phone
-    row["designation"] = " ".join(row["designation"].split())
+    row["designation"] = " ".join(row["designation"].split()).upper()
     grade_level = "".join(row["grade_level"].split()).upper()
     if grade_level:
         row["grade_level"] = grade_level if grade_level.startswith("GL") else f"GL{grade_level}"
@@ -418,9 +418,9 @@ class StaffImportCommit(APIView):
                 u.groups.set([roles[name] for name in row.get("role_names", [])])
                 created_users.append(u)
                 created += 1
-        # The transaction has committed. Email delivery can no longer cause
-        # successful staff creation to be rolled back.
-        send_credentials_batch(created_users, INITIAL_STAFF_PASSWORD)
+        # The transaction has committed. Deliver emails independently so a
+        # slow SMTP provider cannot delay or roll back the staff import.
+        send_credentials_batch_async(created_users, INITIAL_STAFF_PASSWORD)
         cache.delete(f"staff_import:{token}")
         log(request, request.user, "staff.bulk_import", f"{created} staff created")
         return Response({"created": created})

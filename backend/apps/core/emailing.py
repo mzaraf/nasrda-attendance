@@ -1,5 +1,6 @@
 """Best-effort email notifications. Mail must never interrupt a business action."""
 import logging
+import threading
 
 from django.conf import settings
 from django.core.mail import EmailMessage, get_connection, send_mail
@@ -61,3 +62,18 @@ def send_credentials_batch(users, password, reason="Your account has been create
     except Exception:
         logger.exception("Bulk credential email delivery failed")
         return 0
+
+
+def send_credentials_batch_async(users, password, reason="Your account has been created"):
+    """Start post-commit credential delivery without delaying the HTTP request."""
+    users = list(users)
+    if not users:
+        return 0
+    thread = threading.Thread(
+        target=send_credentials_batch,
+        args=(users, password, reason),
+        name="staff-credential-email",
+        daemon=True,
+    )
+    thread.start()
+    return len(users)
