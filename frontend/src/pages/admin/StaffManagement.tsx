@@ -55,27 +55,21 @@ export default function StaffManagement() {
         {me?.can_manage_staff && <button className="btn primary" onClick={() => setCreating(true)}>+ Add staff</button>}
       </div>
       <div className="staff-filters" aria-label="Filter staff directory">
-        <label className="staff-filter-field">Campus
-          <select value={campusFilter} onChange={(e) => { setCampusFilter(e.target.value); setDepartmentFilter(""); setPage(1); }}>
-            <option value="">All campuses</option>
-            <option value="unassigned">No campus assigned</option>
-            {campuses.map((campus) => <option key={campus.id} value={campus.id}>{campus.name}</option>)}
-          </select>
-        </label>
-        <label className="staff-filter-field">Department
-          <select value={departmentFilter} onChange={(e) => { setDepartmentFilter(e.target.value); setPage(1); }}>
-            <option value="">All departments</option>
-            <option value="unassigned">No department assigned</option>
-            {filterDepartments.map((department) => <option key={department.id} value={department.id}>{department.name}</option>)}
-          </select>
-        </label>
-        <label className="staff-filter-field">Account status
-          <select value={statusFilter} onChange={(e) => { setStatusFilter(e.target.value); setPage(1); }}>
-            <option value="">All account statuses</option>
-            <option value="active">Active</option>
-            <option value="inactive">Inactive</option>
-          </select>
-        </label>
+        <select aria-label="Filter by campus" value={campusFilter} onChange={(e) => { setCampusFilter(e.target.value); setDepartmentFilter(""); setPage(1); }}>
+          <option value="">All campuses</option>
+          <option value="unassigned">No campus assigned</option>
+          {campuses.map((campus) => <option key={campus.id} value={campus.id}>{campus.name}</option>)}
+        </select>
+        <select aria-label="Filter by department" value={departmentFilter} onChange={(e) => { setDepartmentFilter(e.target.value); setPage(1); }}>
+          <option value="">All departments</option>
+          <option value="unassigned">No department assigned</option>
+          {filterDepartments.map((department) => <option key={department.id} value={department.id}>{department.name}</option>)}
+        </select>
+        <select aria-label="Filter by account status" value={statusFilter} onChange={(e) => { setStatusFilter(e.target.value); setPage(1); }}>
+          <option value="">All account statuses</option>
+          <option value="active">Active</option>
+          <option value="inactive">Inactive</option>
+        </select>
         {hasFilters && <button className="link staff-filter-clear" onClick={clearFilters}>Clear filters</button>}
       </div>
 

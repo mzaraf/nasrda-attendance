@@ -178,10 +178,9 @@ input:-webkit-autofill { -webkit-text-fill-color: var(--text) !important;
 .staff-toolbar { display: flex; align-items: center; gap: 12px; margin: 16px 0 20px; }
 .staff-toolbar .staff-search { flex: 1 1 280px; min-width: 0; height: 48px; margin: 0; }
 .staff-toolbar .btn { flex: 0 0 auto; width: auto; height: 48px; min-height: 48px; margin: 0; padding: 0 18px; white-space: nowrap; }
-.staff-filters { display: flex; align-items: end; gap: 12px; flex-wrap: wrap; margin: 0 0 18px; padding: 14px; border: 1px solid #dce5f0; border-radius: 12px; background: #f8fafd; }
-.staff-filter-field { display: grid; gap: 5px; flex: 1 1 190px; margin: 0; color: #43536a; font-size: 12px; font-weight: 700; letter-spacing: .02em; }
-.staff-filter-field select { width: 100%; min-width: 0; height: 42px; margin: 0; color: #1b2a41; font-size: 15px; font-weight: 500; }
-.staff-filter-clear { align-self: end; width: auto; margin: 0 0 8px; padding: 8px 10px; white-space: nowrap; }
+.staff-filters { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin: 0 0 18px; padding: 14px; border: 1px solid #dce5f0; border-radius: 12px; background: #f8fafd; }
+.staff-filters select { flex: 1 1 190px; width: auto; min-width: 0; height: 52px; margin: 0; color: #1b2a41; font-size: 15px; font-weight: 500; }
+.staff-filter-clear { width: auto; margin: 0; padding: 8px 10px; white-space: nowrap; }
 .staff-empty { padding: 28px 16px; text-align: center; color: #65758a; }
 .staff-table { margin-top: 0; }
 .staff-pagination { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 16px; }
@@ -246,8 +245,7 @@ input:-webkit-autofill { -webkit-text-fill-color: var(--text) !important;
   .staff-toolbar .staff-search { flex-basis: 100%; }
   .staff-toolbar .btn { flex: 1 1 auto; }
   .staff-filters { align-items: stretch; }
-  .staff-filter-field { flex-basis: 100%; }
-  .staff-filter-clear { align-self: auto; margin-bottom: 0; }
+  .staff-filters select { flex-basis: 100%; }
   .staff-pagination { align-items: flex-start; flex-direction: column; }
   .audit-pagination { align-items: flex-start; flex-direction: column; }
 }
