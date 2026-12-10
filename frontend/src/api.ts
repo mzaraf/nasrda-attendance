@@ -19,6 +19,11 @@ export type ApiError = { code: string; message: string };
 // like a crash even though the server responded correctly with a specific, useful message.
 export const errorOf = (e: any): ApiError => {
   const data = e?.response?.data;
+  const status = e?.response?.status;
+  // Reverse proxies commonly return an empty HTML 413 response before Django
+  // can send its usual {code, message} JSON. Translate it for every upload UI.
+  if (status === 413) return { code: "UPLOAD_TOO_LARGE", message: "The uploaded file is too large. Use a file of 10 MB or smaller, or ask the administrator to increase the server upload limit." };
+  if (status === 429) return { code: "RATE_LIMITED", message: "Too many requests. Please wait a moment and try again." };
   if (data?.code) return data;
   if (data && typeof data === "object") {
     if (typeof data.detail === "string") return { code: "VALIDATION", message: data.detail };

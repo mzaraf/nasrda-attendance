@@ -80,11 +80,14 @@ def import_shapefile(raw):
             extension = info.filename.rsplit(".", 1)[-1].lower() if "." in info.filename else ""
             if extension in {"shp", "shx", "dbf", "prj"}:
                 by_extension.setdefault(extension, info)
-        if not {"shp", "shx"} <= by_extension.keys():
-            raise DomainError("SHAPEFILE_INCOMPLETE", "The ZIP must include .shp and .shx files.")
+        if "shp" not in by_extension:
+            raise DomainError("SHAPEFILE_INCOMPLETE", "The ZIP must include a .shp boundary file.")
         import shapefile
-        reader_args = {"shp": io.BytesIO(archive.read(by_extension["shp"])),
-                       "shx": io.BytesIO(archive.read(by_extension["shx"]))}
+        # The SHX index speeds up random access but is not needed to read a
+        # small boundary sequentially. Accept archives that contain only SHP.
+        reader_args = {"shp": io.BytesIO(archive.read(by_extension["shp"]))}
+        if "shx" in by_extension:
+            reader_args["shx"] = io.BytesIO(archive.read(by_extension["shx"]))
         if "dbf" in by_extension:
             reader_args["dbf"] = io.BytesIO(archive.read(by_extension["dbf"]))
         reader = shapefile.Reader(**reader_args)
@@ -124,4 +127,4 @@ def import_boundary(upload):
         return import_geojson(raw)
     if upload.name.lower().endswith(".zip"):
         return import_shapefile(raw)
-    raise DomainError("BOUNDARY_FILE_TYPE", "Upload GeoJSON or a ZIP containing the shapefile's .shp and .shx files (with .dbf optional).")
+    raise DomainError("BOUNDARY_FILE_TYPE", "Upload GeoJSON or a ZIP containing a .shp shapefile (with .shx, .dbf, and .prj optional).")

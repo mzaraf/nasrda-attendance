@@ -124,6 +124,7 @@ if not DEBUG:
     SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")
 
 # ---- Lockout (django-axes): 5 failures -> 30 min lock per IPPIS account ----
+AXES_USERNAME_FORM_FIELD = "ippis_number"
 AXES_FAILURE_LIMIT = 5
 AXES_COOLOFF_TIME = timedelta(minutes=30)
 # Do not include ``ip_address`` here: Axes treats entries in this list as

@@ -211,6 +211,10 @@ export default function GeofenceEditor() {
   };
   const importAreaBoundary = async (file?: File) => {
     if (!file) return;
+    if (file.size > 10 * 1024 * 1024) {
+      setMsg({ ok: false, text: "This boundary file is larger than 10 MB. Upload a smaller GeoJSON or ZIP shapefile bundle." });
+      return;
+    }
     setSaving(true);
     setMsg(null);
     try {
@@ -551,7 +555,6 @@ export default function GeofenceEditor() {
                   {!selectedArea && <>
                     <label>Import area boundary (optional)</label>
                     <input type="file" accept=".geojson,.json,.zip,application/geo+json,application/json,application/zip" disabled={saving} onChange={(event) => importAreaBoundary(event.target.files?.[0])} />
-                    <small className="muted">Use GeoJSON, or a ZIP containing .shp and .shx files (.dbf is optional).</small>
                   </>}
                   <label>Add boundary point by coordinates</label>
                   <div className="gf-coordinate-entry">

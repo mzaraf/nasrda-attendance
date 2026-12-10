@@ -56,3 +56,20 @@ class BoundaryImportTests(SimpleTestCase):
 
         self.assertEqual(boundary, [[9.0, 7.0], [9.1, 7.1], [9.0, 7.1]])
         self.assertEqual(attributes, {})
+
+    def test_zipped_shapefile_without_shx_returns_boundary(self):
+        shp, shx, dbf = io.BytesIO(), io.BytesIO(), io.BytesIO()
+        writer = shapefile.Writer(shp=shp, shx=shx, dbf=dbf)
+        writer.field("NAME", "C")
+        writer.poly([[[7.0, 9.0], [7.1, 9.1], [7.1, 9.0], [7.0, 9.0]]])
+        writer.record("NCRS Jos")
+        writer.close()
+        bundle = io.BytesIO()
+        with zipfile.ZipFile(bundle, "w") as archive:
+            archive.writestr("campus.shp", shp.getvalue())
+            archive.writestr("campus.dbf", dbf.getvalue())
+
+        boundary, attributes = import_shapefile(bundle.getvalue())
+
+        self.assertEqual(boundary, [[9.0, 7.0], [9.1, 7.1], [9.0, 7.1]])
+        self.assertEqual(attributes["NAME"], "NCRS Jos")
