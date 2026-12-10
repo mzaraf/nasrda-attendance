@@ -1,4 +1,5 @@
 import secrets
+from collections import Counter
 
 import csv
 import io
@@ -224,6 +225,8 @@ def normalize_staff_import_identity(row):
             row[field] = " ".join(value.split())
     for field in ("first_name", "last_name", "middle_name", "file_number"):
         row[field] = row[field].strip().upper()
+    if "ippis_number" in row:
+        row["ippis_number"] = "".join(row["ippis_number"].split())
     row["email"] = "".join(row["email"].split()).lower()
     phone = "".join(row["phone"].split())
     if phone.startswith("+234"):
@@ -238,6 +241,14 @@ def normalize_staff_import_identity(row):
     if grade_level:
         row["grade_level"] = grade_level if grade_level.startswith("GL") else f"GL{grade_level}"
     return row
+
+
+def mark_duplicate_import_ippis(rows):
+    counts = Counter(row["ippis_number"] for row in rows if row["ippis_number"])
+    for row in rows:
+        if row["ippis_number"] and counts[row["ippis_number"]] > 1:
+            row["errors"].append("Duplicate IPPIS number within this file")
+        row["valid"] = not row["errors"]
 
 
 def staff_import_email_is_valid(email):
@@ -294,7 +305,7 @@ class StaffImportPreview(APIView):
         campuses = {c.name: c for c in Campus.objects.all()}
         roles = {role.name: role for role in Group.objects.all()}
 
-        rows, seen = [], set()
+        rows = []
         for raw in raw_rows:
             def get(col):
                 source_column = col if col in idx else LEGACY_COLUMN_NAMES.get(col)
@@ -342,11 +353,10 @@ class StaffImportPreview(APIView):
             if unknown_roles:
                 errors.append(f"Unknown role(s): {', '.join(unknown_roles)}")
             if row["ippis_number"] and row["ippis_number"] in existing:
-                errors.append("Already registered")
-            if row["ippis_number"] and row["ippis_number"] in seen:
-                errors.append("Duplicate within this file")
-            seen.add(row["ippis_number"])
+                errors.append("IPPIS number is already registered in the system")
             rows.append({**row, "errors": errors, "valid": not errors})
+
+        mark_duplicate_import_ippis(rows)
 
         token = str(uuid.uuid4())
         cache.set(f"staff_import:{token}", rows, 600)     # 10 minutes to review, then re-upload

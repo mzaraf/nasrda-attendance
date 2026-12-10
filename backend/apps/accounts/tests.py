@@ -1,6 +1,6 @@
 from django.test import SimpleTestCase
 
-from .views import normalize_staff_import_identity, staff_import_email_is_valid
+from .views import mark_duplicate_import_ippis, normalize_staff_import_identity, staff_import_email_is_valid
 
 
 
@@ -44,3 +44,17 @@ class StaffImportNormalizationTests(SimpleTestCase):
         self.assertTrue(staff_import_email_is_valid("ada.okafor@nasrda.gov.ng"))
         self.assertFalse(staff_import_email_is_valid("ada.okafor@"))
         self.assertFalse(staff_import_email_is_valid("ada okafor@example.com"))
+
+    def test_every_duplicate_ippis_in_file_is_flagged(self):
+        rows = [
+            {"ippis_number": "1001", "errors": [], "valid": True},
+            {"ippis_number": "1002", "errors": [], "valid": True},
+            {"ippis_number": "1001", "errors": [], "valid": True},
+        ]
+
+        mark_duplicate_import_ippis(rows)
+
+        self.assertFalse(rows[0]["valid"])
+        self.assertTrue(rows[1]["valid"])
+        self.assertFalse(rows[2]["valid"])
+        self.assertIn("Duplicate IPPIS number within this file", rows[0]["errors"])
