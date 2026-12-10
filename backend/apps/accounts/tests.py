@@ -1,6 +1,6 @@
 from django.test import SimpleTestCase
 
-from .views import normalize_staff_import_identity
+from .views import normalize_staff_import_identity, staff_import_email_is_valid
 
 
 
@@ -39,3 +39,8 @@ class StaffImportNormalizationTests(SimpleTestCase):
 
         self.assertEqual(row["phone"], "08031234567")
         self.assertEqual(row["grade_level"], "GL09")
+
+    def test_email_validation_rejects_malformed_addresses(self):
+        self.assertTrue(staff_import_email_is_valid("ada.okafor@nasrda.gov.ng"))
+        self.assertFalse(staff_import_email_is_valid("ada.okafor@"))
+        self.assertFalse(staff_import_email_is_valid("ada okafor@example.com"))

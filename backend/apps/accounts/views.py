@@ -5,6 +5,8 @@ import io
 
 from django.contrib.auth import get_user_model, update_session_auth_hash
 from django.contrib.auth.models import Group, Permission
+from django.core.exceptions import ValidationError
+from django.core.validators import validate_email
 from django.db import transaction
 from django.db.models import Q
 from django.utils import timezone
@@ -238,6 +240,14 @@ def normalize_staff_import_identity(row):
     return row
 
 
+def staff_import_email_is_valid(email):
+    try:
+        validate_email(email)
+    except ValidationError:
+        return False
+    return True
+
+
 class StaffImportPreview(APIView):
     """Step 1 of 2: parse and validate, but do not write anything to the database yet."""
     permission_classes = [IsAuthenticated, HasAnyPerm]
@@ -299,6 +309,8 @@ class StaffImportPreview(APIView):
                 errors.append("Missing first or last name")
             if not row["email"]:
                 errors.append("Missing email")
+            elif not staff_import_email_is_valid(row["email"]):
+                errors.append("Invalid email address")
             if row["department"] and row["department"] not in depts:
                 errors.append(f"Unknown department '{row['department']}'")
             if row["campus"] and row["campus"] not in campuses:
