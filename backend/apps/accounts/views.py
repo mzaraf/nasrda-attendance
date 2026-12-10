@@ -43,6 +43,17 @@ class StaffViewSet(viewsets.ModelViewSet):
         if q := self.request.query_params.get("q"):
             qs = qs.filter(Q(ippis_number__icontains=q) | Q(first_name__icontains=q)
                           | Q(last_name__icontains=q) | Q(email__icontains=q))
+        for param, field in (("campus", "primary_campus_id"), ("department", "department_id")):
+            value = self.request.query_params.get(param)
+            if value == "unassigned":
+                qs = qs.filter(**{f"{field}__isnull": True})
+            elif value:
+                try:
+                    qs = qs.filter(**{field: int(value)})
+                except (TypeError, ValueError):
+                    qs = qs.none()
+        if (status := self.request.query_params.get("status")) in {"active", "inactive"}:
+            qs = qs.filter(is_active=status == "active")
         return qs
 
     def get_permissions(self):

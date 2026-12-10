@@ -15,18 +15,30 @@ export default function StaffManagement() {
   const { me } = useAuth();
   const qc = useQueryClient();
   const [q, setQ] = useState("");
+  const [campusFilter, setCampusFilter] = useState("");
+  const [departmentFilter, setDepartmentFilter] = useState("");
+  const [statusFilter, setStatusFilter] = useState("");
   const [page, setPage] = useState(1);
   const [importOpen, setImportOpen] = useState(false);
   const [creating, setCreating] = useState(false);
   const [editing, setEditing] = useState<Staff | null>(null);
 
   const { data: staff = [] } = useQuery({
-    queryKey: ["staff", q, page],
-    queryFn: () => api.get("/admin/staff/", { params: { q, page } }).then((r) => r.data),
+    queryKey: ["staff", q, campusFilter, departmentFilter, statusFilter, page],
+    queryFn: () => api.get("/admin/staff/", { params: { q, campus: campusFilter, department: departmentFilter, status: statusFilter, page } }).then((r) => r.data),
+  });
+  const { data: departments = [] } = useQuery({
+    queryKey: ["departments"], queryFn: () => api.get("/admin/departments/").then((r) => r.data as (Option & { campus_ids?: number[] })[]),
+  });
+  const { data: campuses = [] } = useQuery({
+    queryKey: ["campuses"], queryFn: () => api.get("/admin/campuses/").then((r) => r.data as Option[]),
   });
   const staffRows = Array.isArray(staff) ? staff : staff.results ?? [];
   const totalStaff = Array.isArray(staff) ? staffRows.length : staff.count ?? 0;
   const totalPages = Math.max(1, Math.ceil(totalStaff / 50));
+  const hasFilters = Boolean(q || campusFilter || departmentFilter || statusFilter);
+  const filterDepartments = campusFilter && campusFilter !== "unassigned" ? byCampus(departments, campusFilter) : departments;
+  const clearFilters = () => { setQ(""); setCampusFilter(""); setDepartmentFilter(""); setStatusFilter(""); setPage(1); };
 
   const toggle = useMutation({
     mutationFn: ({ id, active }: { id: number; active: boolean }) =>
@@ -41,6 +53,24 @@ export default function StaffManagement() {
         <input className="staff-search" placeholder="Search name, IPPIS or email…" value={q} onChange={(e) => { setQ(e.target.value); setPage(1); }} />
         {me?.can_manage_staff && <button className="btn" onClick={() => setImportOpen(true)}>Bulk import</button>}
         {me?.can_manage_staff && <button className="btn primary" onClick={() => setCreating(true)}>+ Add staff</button>}
+      </div>
+      <div className="staff-filters" aria-label="Filter staff directory">
+        <select aria-label="Filter by campus" value={campusFilter} onChange={(e) => { setCampusFilter(e.target.value); setDepartmentFilter(""); setPage(1); }}>
+          <option value="">All campuses</option>
+          <option value="unassigned">No campus assigned</option>
+          {campuses.map((campus) => <option key={campus.id} value={campus.id}>{campus.name}</option>)}
+        </select>
+        <select aria-label="Filter by department" value={departmentFilter} onChange={(e) => { setDepartmentFilter(e.target.value); setPage(1); }}>
+          <option value="">All departments</option>
+          <option value="unassigned">No department assigned</option>
+          {filterDepartments.map((department) => <option key={department.id} value={department.id}>{department.name}</option>)}
+        </select>
+        <select aria-label="Filter by account status" value={statusFilter} onChange={(e) => { setStatusFilter(e.target.value); setPage(1); }}>
+          <option value="">All account statuses</option>
+          <option value="active">Active</option>
+          <option value="inactive">Inactive</option>
+        </select>
+        {hasFilters && <button className="link staff-filter-clear" onClick={clearFilters}>Clear filters</button>}
       </div>
 
       <div className="table-wrap staff-table">
@@ -59,6 +89,7 @@ export default function StaffManagement() {
                 </td>
               </tr>
             ))}
+            {!staffRows.length && <tr><td colSpan={7} className="staff-empty">No staff match the selected filters.</td></tr>}
           </tbody>
         </table>
       </div>
