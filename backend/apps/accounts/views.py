@@ -232,6 +232,9 @@ def normalize_staff_import_identity(row):
         phone = f"0{phone}"
     row["phone"] = phone
     row["designation"] = " ".join(row["designation"].split())
+    grade_level = "".join(row["grade_level"].split()).upper()
+    if grade_level:
+        row["grade_level"] = grade_level if grade_level.startswith("GL") else f"GL{grade_level}"
     return row
 
 

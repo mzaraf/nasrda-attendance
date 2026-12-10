@@ -16,6 +16,7 @@ class StaffImportNormalizationTests(SimpleTestCase):
             "designation": "  Senior   Research   Officer  ",
             "department": "  Space   Science  ",
             "role": "  Staff   Manager  ",
+            "grade_level": " GL 08 ",
         }
 
         normalize_staff_import_identity(row)
@@ -29,10 +30,12 @@ class StaffImportNormalizationTests(SimpleTestCase):
         self.assertEqual(row["designation"], "Senior Research Officer")
         self.assertEqual(row["department"], "Space Science")
         self.assertEqual(row["role"], "Staff Manager")
+        self.assertEqual(row["grade_level"], "GL08")
 
     def test_nigerian_country_code_phone_is_converted_to_leading_zero(self):
-        row = {"first_name": "Ada", "last_name": "Okafor", "middle_name": "", "file_number": "", "email": "ada@example.com", "phone": "+2348031234567", "designation": ""}
+        row = {"first_name": "Ada", "last_name": "Okafor", "middle_name": "", "file_number": "", "email": "ada@example.com", "phone": "+2348031234567", "designation": "", "grade_level": "09"}
 
         normalize_staff_import_identity(row)
 
         self.assertEqual(row["phone"], "08031234567")
+        self.assertEqual(row["grade_level"], "GL09")
