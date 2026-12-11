@@ -64,6 +64,7 @@ api = [
     path("admin/corrections/<int:pk>/decide/", v.CorrectionDecide.as_view()),
     path("admin/review-queue/", v.ReviewQueue.as_view()),
     path("admin/review-queue/<int:pk>/decide/", v.ReviewDecide.as_view()),
+    path("admin/approvals/pending-counts/", v.ApprovalPendingCounts.as_view()),
     path("admin/department-review/", v.DepartmentReviewQueue.as_view()),
     path("admin/department-review/<str:kind>/<int:pk>/decide/", v.DepartmentReviewDecide.as_view()),
 

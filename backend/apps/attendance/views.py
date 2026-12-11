@@ -1327,6 +1327,37 @@ class ReviewQueue(APIView):
         } for r in qs])
 
 
+class ApprovalPendingCounts(APIView):
+    """Small, permission-aware counts used for approval navigation badges."""
+    permission_classes = [IsAuthenticated, HasAnyPerm]
+    required_perms = ["accounts.attendance_approve", "accounts.attendance_correct",
+                      "accounts.attendance_view_all", "accounts.device_manage",
+                      "accounts.department_request_review"]
+
+    def get(self, request):
+        counts = {"leave": 0, "official-duty": 0, "recurring-leave": 0,
+                  "review": 0, "devices": 0, "department-review": 0}
+        staff = scoped_staff(request.user)
+        if request.user.has_perm("accounts.attendance_approve"):
+            counts["leave"] = LeaveRecord.objects.filter(user__in=staff, director_status="approved", status="pending").count()
+            counts["official-duty"] = OfficialDuty.objects.filter(user__in=staff, director_status="approved", status="pending").count()
+            counts["recurring-leave"] = RecurringLeaveSchedule.objects.filter(user__in=staff, director_status="approved", status="pending").count()
+        if request.user.has_perm("accounts.attendance_correct") or request.user.has_perm("accounts.attendance_view_all"):
+            counts["review"] = AttendanceRecord.objects.filter(user__in=staff, review_status="review_required").count()
+        if request.user.has_perm("accounts.device_manage"):
+            counts["devices"] = DeviceRemovalRequest.objects.filter(status="pending", device__binding_hash__isnull=False).count()
+        if request.user.has_perm("accounts.department_request_review") and request.user.department_id:
+            department = request.user.department_id
+            counts["department-review"] = (
+                AttendanceCorrection.objects.filter(status="pending", director_status="pending", requested_by__department_id=department).count()
+                + LeaveRecord.objects.filter(status="pending", director_status="pending", user__department_id=department).count()
+                + OfficialDuty.objects.filter(status="pending", director_status="pending", user__department_id=department).count()
+                + RecurringLeaveSchedule.objects.filter(status="pending", director_status="pending", user__department_id=department).count()
+            )
+        counts["total"] = sum(counts.values())
+        return Response(counts)
+
+
 class ReviewDecide(APIView):
     permission_classes = [IsAuthenticated, HasAnyPerm]
     required_perms = ["accounts.attendance_correct", "accounts.attendance_view_all"]

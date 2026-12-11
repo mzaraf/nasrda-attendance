@@ -139,6 +139,10 @@ input:-webkit-autofill { -webkit-text-fill-color: var(--text) !important;
 .approval-request-summary dd { margin: 0; overflow-wrap: anywhere; color: var(--text); line-height: 1.42; }
 .approval-modal-actions { display: grid; grid-template-columns: 1fr 1fr 1.2fr; gap: 10px; margin-top: 14px; }
 .approval-modal-actions .btn { margin: 0; min-height: 46px; }
+.approval-tabs .btn { position: relative; }
+.approval-notification, .nav-notification { display: inline-grid; place-items: center; min-width: 18px; height: 18px; padding: 0 5px; border-radius: 999px; background: #d92d20; color: #fff; font-size: 11px; font-weight: 800; line-height: 1; }
+.approval-notification { margin-left: 7px; }
+.nav-notification { margin-left: auto; }
 .danger-action { color: var(--red); border-color: #e9bab5; }
 @media (max-width: 520px) { .approval-detail-sheet { padding: 16px; } .approval-request-summary { grid-template-columns: 1fr; } .approval-request-summary > div, .approval-request-summary > div:nth-child(even), .approval-request-summary > div:nth-last-child(-n+2) { border-right: 0; border-bottom: 1px solid #e3e9f3; } .approval-request-summary > div:last-child { border-bottom: 0; } .approval-modal-actions { grid-template-columns: 1fr; } }
 

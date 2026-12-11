@@ -6,6 +6,7 @@ import { useAuth } from "../../auth";
 type Tab = "corrections" | "leave" | "official-duty" | "recurring-leave" | "review" | "devices" | "department-review";
 type RecallTarget = { id: number; kind: "leave" | "official-duty" | "recurring-leave"; staff: string; endDate: string };
 type RequestDetail = { item: any; kind: "leave" | "official-duty" | "recurring-leave"; directorReview: boolean };
+type PendingCounts = Partial<Record<Tab, number>> & { total: number };
 const TABS: [Tab, string][] = [/* Temporarily disabled: ["corrections", "Corrections"], */ ["leave", "Leave"],
   ["official-duty", "Official duty"], ["recurring-leave", "Recurring leave"], ["review", "Flagged for review"], ["devices", "Device removals"], ["department-review", "Department requests"]];
 const today = () => new Date().toLocaleDateString("en-CA", { timeZone: "Africa/Lagos" });
@@ -34,6 +35,10 @@ export default function Approvals() {
     : tab === "recurring-leave" ? "/admin/recurring-leave/?include_active=true"
     : tab === "review" ? "/admin/review-queue/" : tab === "devices" ? "/admin/device-removals/" : "/admin/department-review/";
   const { data = [] } = useQuery({ queryKey: [tab], queryFn: () => api.get(listUrl).then((r) => r.data) });
+  const { data: pendingCounts } = useQuery({
+    queryKey: ["approval-pending-counts"],
+    queryFn: () => api.get("/admin/approvals/pending-counts/").then((r) => r.data as PendingCounts),
+  });
   const decide = useMutation({
     mutationFn: ({ id, decision, type, comment }: { id: number; decision: string; type?: string; comment?: string }) => {
       const url = tab === "corrections" ? `/admin/corrections/${id}/decide/`
@@ -42,11 +47,11 @@ export default function Approvals() {
         : tab === "recurring-leave" ? `/admin/recurring-leave/${id}/decide/`
         : tab === "review" ? `/admin/review-queue/${id}/decide/` : tab === "devices" ? `/admin/device-removals/${id}/decide/` : `/admin/department-review/${type}/${id}/decide/`;
       return api.post(url, { decision, ...(comment ? { comment } : {}) });
-    }, onSuccess: () => { setRequestDetail(null); setComment(""); qc.invalidateQueries({ queryKey: [tab] }); }, onError: (e) => setDecisionError(errorOf(e).message),
+    }, onSuccess: () => { setRequestDetail(null); setComment(""); qc.invalidateQueries({ queryKey: [tab] }); qc.invalidateQueries({ queryKey: ["approval-pending-counts"] }); }, onError: (e) => setDecisionError(errorOf(e).message),
   });
   const recall = useMutation({
     mutationFn: () => api.post(`/admin/${recallTarget!.kind}/${recallTarget!.id}/recall/`, { return_date: returnDate, reason: recallReason.trim() }),
-    onSuccess: () => { setRecallTarget(null); setRecallReason(""); qc.invalidateQueries({ queryKey: [tab] }); },
+    onSuccess: () => { setRecallTarget(null); setRecallReason(""); qc.invalidateQueries({ queryKey: [tab] }); qc.invalidateQueries({ queryKey: ["approval-pending-counts"] }); },
     onError: (e) => setRecallError(errorOf(e).message),
   });
   const openRecall = (item: any, kind: "leave" | "official-duty" | "recurring-leave") => {
@@ -60,7 +65,7 @@ export default function Approvals() {
 
   return <div className="page wide">
     <h2>Approvals</h2>
-    <div className="row">{tabs.map(([k, label]) => <button key={k} className={`btn ${tab === k ? "primary" : ""}`} onClick={() => setTab(k)}>{label}</button>)}</div>
+    <div className="row approval-tabs">{tabs.map(([k, label]) => <button key={k} className={`btn ${tab === k ? "primary" : ""}`} onClick={() => setTab(k)}>{label}{(pendingCounts?.[k] ?? 0) > 0 && <span className="approval-notification">{(pendingCounts?.[k] ?? 0) > 99 ? "99+" : pendingCounts?.[k]}</span>}</button>)}</div>
     {data.length === 0 && <p className="muted">Nothing pending here.</p>}
     {data.map((item: any) => {
       const recallable = (tab === "leave" || tab === "official-duty" || tab === "recurring-leave") ? item.status === "approved" : !!item.recallable;

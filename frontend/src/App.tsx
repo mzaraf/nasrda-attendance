@@ -1,7 +1,8 @@
 import { useState } from "react";
 import { BrowserRouter, NavLink, Navigate, Route, Routes, useNavigate } from "react-router-dom";
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { QueryClient, QueryClientProvider, useQuery } from "@tanstack/react-query";
 import { AuthProvider, useAuth } from "./auth";
+import { api } from "./api";
 import Login from "./pages/Login";
 import Home from "./pages/Home";
 import History from "./pages/History";
@@ -50,7 +51,9 @@ const ADMIN_LINKS = [
   { to: "/admin/kiosks", icon: "📱", label: "Kiosks", access: "can_manage_devices" },
 ];
 
-function Sidebar({ links, onLogout }: { links: typeof ADMIN_LINKS; onLogout: () => void }) {
+const badgeText = (count: number) => count > 99 ? "99+" : String(count);
+
+function Sidebar({ links, onLogout, pendingApprovals }: { links: typeof ADMIN_LINKS; onLogout: () => void; pendingApprovals: number }) {
   return (
     <nav className="sidebar">
       <div className="brand-mini"><img src="/logo.png" alt="" /><b>Staff Attendance System</b></div>
@@ -58,7 +61,7 @@ function Sidebar({ links, onLogout }: { links: typeof ADMIN_LINKS; onLogout: () 
       {links.length > 0 && (
         <>
           <div className="section-label">Administration</div>
-          {links.map((l) => <NavLink key={l.to} to={l.to} end={l.end}>{l.icon}<span>{l.label}</span></NavLink>)}
+          {links.map((l) => <NavLink key={l.to} to={l.to} end={l.end}>{l.icon}<span>{l.label}</span>{l.to === "/admin/approvals" && pendingApprovals > 0 && <b className="nav-notification" aria-label={`${pendingApprovals} pending approvals`}>{badgeText(pendingApprovals)}</b>}</NavLink>)}
         </>
       )}
       <div style={{ flex: 1 }} />
@@ -86,6 +89,12 @@ function Shell() {
   const { me, loading, logout } = useAuth();
   const navigate = useNavigate();
   const [signingOut, setSigningOut] = useState(false);
+  const { data: approvalCounts } = useQuery({
+    queryKey: ["approval-pending-counts"],
+    queryFn: () => api.get("/admin/approvals/pending-counts/").then((r) => r.data as { total: number }),
+    enabled: Boolean(me?.authenticated && me.can_access_approvals),
+    refetchInterval: 60_000,
+  });
   if (loading && !signingOut) return <div className="splash">NASRDA</div>;
   if (signingOut || !me?.authenticated) return <Routes><Route path="/login" element={<Login onAuthenticated={() => setSigningOut(false)} />} /><Route path="*" element={<Navigate to="/login" replace />} /></Routes>;
 
@@ -103,7 +112,7 @@ function Shell() {
 
   return (
     <div className="app">
-      <Sidebar links={adminLinks} onLogout={handleLogout} />
+      <Sidebar links={adminLinks} onLogout={handleLogout} pendingApprovals={approvalCounts?.total ?? 0} />
       <main>
         <Routes>
           <Route path="/" element={<Home />} />
