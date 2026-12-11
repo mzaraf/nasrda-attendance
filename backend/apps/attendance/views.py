@@ -1346,7 +1346,12 @@ class ApprovalPendingCounts(APIView):
             counts["review"] = AttendanceRecord.objects.filter(user__in=staff, review_status="review_required").count()
         if request.user.has_perm("accounts.device_manage"):
             counts["devices"] = DeviceRemovalRequest.objects.filter(status="pending", device__binding_hash__isnull=False).count()
-        if request.user.has_perm("accounts.department_request_review") and request.user.department_id:
+        # Department reviewers see this queue only when they are not also an
+        # approval administrator. Mirror the frontend tab visibility so the
+        # sidebar badge never counts work hidden from the current user.
+        is_approval_admin = (request.user.has_perm("accounts.attendance_approve")
+                               or request.user.has_perm("accounts.attendance_correct"))
+        if request.user.has_perm("accounts.department_request_review") and request.user.department_id and not is_approval_admin:
             department = request.user.department_id
             counts["department-review"] = (
                 AttendanceCorrection.objects.filter(status="pending", director_status="pending", requested_by__department_id=department).count()
