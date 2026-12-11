@@ -213,7 +213,8 @@ input:-webkit-autofill { -webkit-text-fill-color: var(--text) !important;
 .report-filters { margin-top: 2px; }
 .holidays-table .link + .link { margin-left: 12px; }
 .audit-table-wrap { overflow-x: hidden; }
-.audit-filter { margin-bottom: 20px; }
+.audit-filters { display: flex; gap: 12px; margin-bottom: 20px; }
+.audit-filter { flex: 1 1 280px; margin: 0; }
 .audit-table-wrap table { table-layout: fixed; }
 .audit-table-wrap th, .audit-table-wrap td { white-space: normal; overflow-wrap: anywhere; vertical-align: top; }
 .audit-table-wrap th:nth-child(1), .audit-table-wrap td:nth-child(1) { width: 16%; }
@@ -248,6 +249,7 @@ input:-webkit-autofill { -webkit-text-fill-color: var(--text) !important;
   .staff-filters { align-items: stretch; }
   .staff-filters select { flex-basis: 100%; }
   .staff-pagination { align-items: flex-start; flex-direction: column; }
+  .audit-filters { flex-direction: column; }
   .audit-pagination { align-items: flex-start; flex-direction: column; }
 }
 

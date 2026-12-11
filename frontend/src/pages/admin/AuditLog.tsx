@@ -4,10 +4,11 @@ import { api } from "../../api";
 
 export default function AuditLog() {
   const [action, setAction] = useState("");
+  const [ippis, setIppis] = useState("");
   const [page, setPage] = useState(1);
   const { data } = useQuery({
-    queryKey: ["audit", action, page],
-    queryFn: () => api.get("/admin/audit-logs/", { params: { action, page } }).then((r) => r.data),
+    queryKey: ["audit", action, ippis, page],
+    queryFn: () => api.get("/admin/audit-logs/", { params: { action, user: ippis.trim(), page } }).then((r) => r.data),
   });
   const entries = data?.results ?? [];
   const total = data?.count ?? 0;
@@ -16,8 +17,12 @@ export default function AuditLog() {
   return (
     <div className="page wide">
       <h2>System audit log</h2>
-      <input className="audit-filter" placeholder="Filter by action (e.g. attendance.check_in)" value={action}
-             onChange={(e) => { setAction(e.target.value); setPage(1); }} />
+      <div className="audit-filters">
+        <input className="audit-filter" placeholder="Filter by action (e.g. attendance.check_in)" value={action}
+               onChange={(e) => { setAction(e.target.value); setPage(1); }} />
+        <input className="audit-filter" inputMode="numeric" placeholder="Filter by staff IPPIS number" value={ippis}
+               onChange={(e) => { setIppis(e.target.value); setPage(1); }} />
+      </div>
       <div className="table-wrap audit-table-wrap">
         <table>
           <thead><tr><th>When</th><th>User</th><th>Action</th><th>Description</th><th>IP</th></tr></thead>
