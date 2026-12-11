@@ -10,6 +10,7 @@ type Staff = { id: number; ippis_number: string; first_name: string; last_name: 
                campus_name: string; campus_policy: string; is_nursing_mother: boolean; mfa_enabled: boolean; is_active: boolean; role_ids: number[]; roles: string[] };
 type Option = { id: number; name: string };
 const byCampus = (departments: Option[], campusId: string | number) => !campusId ? departments : departments.filter((d: any) => d.campus_ids?.includes(Number(campusId)));
+type StaffSort = "ippis" | "name" | "department" | "campus" | "email";
 
 export default function StaffManagement() {
   const { me } = useAuth();
@@ -18,14 +19,16 @@ export default function StaffManagement() {
   const [campusFilter, setCampusFilter] = useState("");
   const [departmentFilter, setDepartmentFilter] = useState("");
   const [statusFilter, setStatusFilter] = useState("");
+  const [sort, setSort] = useState<StaffSort>("name");
+  const [direction, setDirection] = useState<"asc" | "desc">("asc");
   const [page, setPage] = useState(1);
   const [importOpen, setImportOpen] = useState(false);
   const [creating, setCreating] = useState(false);
   const [editing, setEditing] = useState<Staff | null>(null);
 
   const { data: staff = [] } = useQuery({
-    queryKey: ["staff", q, campusFilter, departmentFilter, statusFilter, page],
-    queryFn: () => api.get("/admin/staff/", { params: { q, campus: campusFilter, department: departmentFilter, status: statusFilter, page } }).then((r) => r.data),
+    queryKey: ["staff", q, campusFilter, departmentFilter, statusFilter, sort, direction, page],
+    queryFn: () => api.get("/admin/staff/", { params: { q, campus: campusFilter, department: departmentFilter, status: statusFilter, sort, direction, page } }).then((r) => r.data),
   });
   const { data: departments = [] } = useQuery({
     queryKey: ["departments"], queryFn: () => api.get("/admin/departments/").then((r) => r.data as (Option & { campus_ids?: number[] })[]),
@@ -39,6 +42,20 @@ export default function StaffManagement() {
   const hasFilters = Boolean(q || campusFilter || departmentFilter || statusFilter);
   const filterDepartments = campusFilter && campusFilter !== "unassigned" ? byCampus(departments, campusFilter) : departments;
   const clearFilters = () => { setQ(""); setCampusFilter(""); setDepartmentFilter(""); setStatusFilter(""); setPage(1); };
+  const changeSort = (column: StaffSort) => {
+    if (sort === column) setDirection((current) => current === "asc" ? "desc" : "asc");
+    else { setSort(column); setDirection("asc"); }
+    setPage(1);
+  };
+  const SortHeader = ({ column, children }: { column: StaffSort; children: string }) => {
+    const active = sort === column;
+    const symbol = active ? (direction === "asc" ? "↑" : "↓") : "↕";
+    return <th aria-sort={active ? (direction === "asc" ? "ascending" : "descending") : "none"}>
+      <button type="button" className={`staff-sort ${active ? "active" : ""}`} onClick={() => changeSort(column)}>
+        {children}<span aria-hidden="true">{symbol}</span><span className="sr-only"> {active ? (direction === "asc" ? "ascending" : "descending") : ", sort"}</span>
+      </button>
+    </th>;
+  };
 
   const toggle = useMutation({
     mutationFn: ({ id, active }: { id: number; active: boolean }) =>
@@ -75,7 +92,7 @@ export default function StaffManagement() {
 
       <div className="table-wrap staff-table">
         <table>
-          <thead><tr><th>IPPIS</th><th>Name</th><th>Department</th><th>Campus</th><th>Email</th><th>Status</th><th></th></tr></thead>
+          <thead><tr><SortHeader column="ippis">IPPIS</SortHeader><SortHeader column="name">Name</SortHeader><SortHeader column="department">Department</SortHeader><SortHeader column="campus">Campus</SortHeader><SortHeader column="email">Email</SortHeader><th>Status</th><th><span className="sr-only">Actions</span></th></tr></thead>
           <tbody>
             {staffRows.map((s: Staff) => (
               <tr key={s.id}>

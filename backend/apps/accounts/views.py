@@ -54,7 +54,21 @@ class StaffViewSet(viewsets.ModelViewSet):
                     qs = qs.none()
         if (status := self.request.query_params.get("status")) in {"active", "inactive"}:
             qs = qs.filter(is_active=status == "active")
-        return qs
+        # Keep ordering explicit and allow only known fields, rather than
+        # exposing Django's ordering syntax directly through the API.
+        sort_fields = {
+            "ippis": "ippis_number",
+            "name": "last_name",
+            "department": "department__name",
+            "campus": "primary_campus__name",
+            "email": "email",
+        }
+        sort = self.request.query_params.get("sort", "name")
+        direction = self.request.query_params.get("direction", "asc")
+        field = sort_fields.get(sort, sort_fields["name"])
+        if direction == "desc":
+            field = f"-{field}"
+        return qs.order_by(field, "first_name", "pk")
 
     def get_permissions(self):
         if self.request.method in SAFE_METHODS:
