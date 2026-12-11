@@ -31,7 +31,7 @@ export default function AdminDashboard() {
               <tr key={r.id}>
                 <td>{r.name}<small>{r.ippis}</small></td><td>{r.department}</td>
                 <td>{time(r.check_in_at)}</td><td>{time(r.check_out_at)}</td>
-                <td>{r.status === "late" ? "🔴 Late" : "🟢 Present"}</td><td>{r.campus}</td>
+                <td>{r.status === "late" ? "🔴 Late" : "🟢 On time"}</td><td>{r.campus}</td>
                 <td>{r.review === "review_required" && <span className="pill review">REVIEW REQUIRED</span>}</td>
               </tr>
             ))}
