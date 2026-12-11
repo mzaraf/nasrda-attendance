@@ -303,6 +303,16 @@ def staff_import_email_is_valid(email):
     return True
 
 
+def decode_staff_import_csv(raw):
+    """Read CSV exports from Excel/Windows as well as UTF-8 CSV files."""
+    for encoding in ("utf-8-sig", "cp1252"):
+        try:
+            return raw.decode(encoding)
+        except UnicodeDecodeError:
+            continue
+    raise ValueError("Unsupported CSV encoding")
+
+
 class StaffImportPreview(APIView):
     """Step 1 of 2: parse and validate, but do not write anything to the database yet."""
     permission_classes = [IsAuthenticated, HasAnyPerm]
@@ -318,8 +328,7 @@ class StaffImportPreview(APIView):
             raise DomainError("FILE_REQUIRED", "Upload an .xlsx file.")
         try:
             if f.name.lower().endswith(".csv"):
-                decoded = io.TextIOWrapper(f.file, encoding="utf-8-sig", newline="")
-                csv_rows = list(csv.reader(decoded))
+                csv_rows = list(csv.reader(io.StringIO(decode_staff_import_csv(f.read()), newline="")))
                 headers = [c.strip() for c in csv_rows[0]] if csv_rows else []
                 raw_rows = csv_rows[1:]
                 def value_at(raw, index):

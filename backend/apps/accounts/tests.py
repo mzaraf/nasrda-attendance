@@ -1,6 +1,6 @@
 from django.test import SimpleTestCase
 
-from .views import mark_duplicate_import_emails, mark_duplicate_import_ippis, normalize_staff_import_identity, staff_import_email_is_valid
+from .views import decode_staff_import_csv, mark_duplicate_import_emails, mark_duplicate_import_ippis, normalize_staff_import_identity, staff_import_email_is_valid
 
 
 
@@ -44,6 +44,11 @@ class StaffImportNormalizationTests(SimpleTestCase):
         self.assertTrue(staff_import_email_is_valid("ada.okafor@nasrda.gov.ng"))
         self.assertFalse(staff_import_email_is_valid("ada.okafor@"))
         self.assertFalse(staff_import_email_is_valid("ada okafor@example.com"))
+
+    def test_csv_decoder_accepts_windows_encoded_non_breaking_spaces(self):
+        decoded = decode_staff_import_csv("First Name,Department\r\nAda,Strategic\u00a0Space\r\n".encode("cp1252"))
+
+        self.assertIn("Strategic\u00a0Space", decoded)
 
     def test_every_duplicate_ippis_in_file_is_flagged(self):
         rows = [
