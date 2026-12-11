@@ -9,7 +9,8 @@ from django.contrib.auth.models import Group, Permission
 from django.core.exceptions import ValidationError
 from django.core.validators import validate_email
 from django.db import transaction
-from django.db.models import Q
+from django.db.models import BigIntegerField, Case, F, Q, Value, When
+from django.db.models.functions import Cast
 from django.utils import timezone
 from rest_framework import viewsets
 from rest_framework.permissions import SAFE_METHODS
@@ -57,18 +58,28 @@ class StaffViewSet(viewsets.ModelViewSet):
         # Keep ordering explicit and allow only known fields, rather than
         # exposing Django's ordering syntax directly through the API.
         sort_fields = {
-            "ippis": "ippis_number",
-            "name": "last_name",
             "department": "department__name",
             "campus": "primary_campus__name",
             "email": "email",
         }
         sort = self.request.query_params.get("sort", "name")
         direction = self.request.query_params.get("direction", "asc")
-        field = sort_fields.get(sort, sort_fields["name"])
-        if direction == "desc":
-            field = f"-{field}"
-        return qs.order_by(field, "first_name", "pk")
+        descending = direction == "desc"
+        if sort == "ippis":
+            # IPPIS is stored as text to preserve its identifier format, but
+            # must sort numerically (for example 99999 before 100000). Keep
+            # any legacy non-numeric value at the end rather than erroring.
+            qs = qs.annotate(ippis_sort_value=Case(
+                When(ippis_number__regex=r"^\d+$", then=Cast("ippis_number", BigIntegerField())),
+                default=Value(None, output_field=BigIntegerField()),
+                output_field=BigIntegerField(),
+            ))
+            field = F("ippis_sort_value").desc(nulls_last=True) if descending else F("ippis_sort_value").asc(nulls_last=True)
+            return qs.order_by(field, "pk")
+        if sort == "name":
+            return qs.order_by(*( ["-first_name", "-last_name"] if descending else ["first_name", "last_name"] ), "pk")
+        field = sort_fields.get(sort, "first_name")
+        return qs.order_by(f"-{field}" if descending else field, "pk")
 
     def get_permissions(self):
         if self.request.method in SAFE_METHODS:
