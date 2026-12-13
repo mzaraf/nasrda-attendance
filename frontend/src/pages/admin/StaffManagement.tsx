@@ -183,8 +183,8 @@ function EditStaffModal({ staff, onClose, onSaved }: { staff: Staff; onClose: ()
   };
 
   return (
-    <div className="sheet-backdrop" onClick={onClose}>
-      <div className="sheet" onClick={(e) => e.stopPropagation()} style={{ maxWidth: 640, margin: "0 auto" }}>
+    <div className="sheet-backdrop">
+      <div className="sheet" role="dialog" aria-modal="true" aria-label="Edit staff member" style={{ maxWidth: 640, margin: "0 auto" }}>
         <h3>Edit staff — {staff.ippis_number}</h3>
 
         <label>IPPIS number</label>
@@ -281,7 +281,7 @@ function NewStaffModal({ onClose }: { onClose: () => void }) {
     onError: (e) => setMsg(errorOf(e).message),
   });
   const set = (key: string) => (e: any) => setForm({ ...form, [key]: e.target.value });
-  return <div className="sheet-backdrop" onClick={onClose}><div className="sheet" onClick={(e) => e.stopPropagation()} style={{ maxWidth: 640, margin: "0 auto" }}>
+  return <div className="sheet-backdrop"><div className="sheet" role="dialog" aria-modal="true" aria-label="Add staff member" style={{ maxWidth: 640, margin: "0 auto" }}>
     <h3>Add staff member</h3>
     <div className="row"><div><label>IPPIS number</label><input value={form.ippis_number} onChange={set("ippis_number")} /></div><div><label>File number</label><input value={form.file_number} onChange={set("file_number")} /></div></div>
     <div className="row"><div><label>Email</label><input type="email" value={form.email} onChange={set("email")} /></div><div><label>Phone number</label><input type="tel" value={form.phone} onChange={set("phone")} inputMode="tel" /></div></div>
