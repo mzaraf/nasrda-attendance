@@ -64,7 +64,7 @@ export default function StaffManagement() {
   });
 
   return (
-    <div className="page wide">
+    <div className="page wide admin-page staff-management-page">
       <h2>Staff management</h2>
       <div className="staff-toolbar">
         <input className="staff-search" placeholder="Search name, IPPIS or email…" value={q} onChange={(e) => { setQ(e.target.value); setPage(1); }} />

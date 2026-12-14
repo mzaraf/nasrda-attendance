@@ -24,7 +24,7 @@ export default function Holidays() {
     onSuccess: () => qc.invalidateQueries({ queryKey: ["holidays"] }),
   });
 
-  return <div className="page wide">
+  return <div className="page wide admin-page holidays-page">
     <h2>Holidays and working days</h2>
     <button className="btn primary holiday-add" onClick={() => setCreating(true)}>+ Add holiday</button>
     <div className="table-wrap holidays-table">

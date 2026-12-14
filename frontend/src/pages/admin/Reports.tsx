@@ -53,7 +53,7 @@ export default function Reports() {
   const availableDepartments = selectedCampus ? departments.filter((item) => item.campus_ids?.includes(Number(selectedCampus))) : departments;
 
   return (
-    <div className="page">
+    <div className="page wide admin-page reports-page">
       <h2>Reports</h2>
       <div className="card">
         <label>Report</label>

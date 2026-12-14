@@ -63,7 +63,7 @@ export default function Approvals() {
     setRequestDetail({ item, kind, directorReview: tab === "department-review" });
   };
 
-  return <div className="page wide">
+  return <div className="page wide admin-page approvals-page">
     <h2>Approvals</h2>
     <div className="row approval-tabs">{tabs.map(([k, label]) => <button key={k} className={`btn ${tab === k ? "primary" : ""}`} onClick={() => setTab(k)}>{label}{(pendingCounts?.[k] ?? 0) > 0 && <span className="approval-notification">{(pendingCounts?.[k] ?? 0) > 99 ? "99+" : pendingCounts?.[k]}</span>}</button>)}</div>
     {data.length === 0 && <p className="muted">Nothing pending here.</p>}

@@ -15,7 +15,7 @@ export default function AuditLog() {
   const totalPages = Math.max(1, Math.ceil(total / 100));
 
   return (
-    <div className="page wide">
+    <div className="page wide admin-page audit-log-page">
       <h2>System audit log</h2>
       <div className="audit-filters">
         <input className="audit-filter" placeholder="Filter by action (e.g. attendance.check_in)" value={action}

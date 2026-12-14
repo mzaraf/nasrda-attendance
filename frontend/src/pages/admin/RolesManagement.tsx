@@ -14,7 +14,7 @@ export default function RolesManagement() {
     onSuccess: () => qc.invalidateQueries({ queryKey: ["roles"] }),
   });
 
-  return <div className="page wide">
+  return <div className="page wide admin-page roles-page">
     <div className="row"><h2 style={{ marginRight: "auto" }}>Roles & permissions</h2><button className="btn primary" onClick={() => setEditing({ id: 0, name: "", permission_ids: [], permissions: [], member_count: 0 })}>+ New role</button></div>
     <div className="roles-table-gap" />
     <div className="table-wrap"><table><thead><tr><th>Role</th><th>Permissions</th><th>Assigned staff</th><th></th></tr></thead><tbody>

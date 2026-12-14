@@ -431,7 +431,7 @@ export default function GeofenceEditor() {
   };
 
   return (
-    <div className="gf-page">
+    <div className="gf-page admin-geofence-page">
       <div className="gf-toolbar">
         <div>
           <select
