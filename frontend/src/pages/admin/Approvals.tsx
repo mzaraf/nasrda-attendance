@@ -65,7 +65,7 @@ export default function Approvals() {
 
   return <div className="page wide admin-page approvals-page">
     <h2>Approvals</h2>
-    <div className="row approval-tabs">{tabs.map(([k, label]) => <button key={k} className={`btn ${tab === k ? "primary" : ""}`} onClick={() => setTab(k)}>{label}{(pendingCounts?.[k] ?? 0) > 0 && <span className="approval-notification">{(pendingCounts?.[k] ?? 0) > 99 ? "99+" : pendingCounts?.[k]}</span>}</button>)}</div>
+    <div className="row approval-tabs" style={{ gridTemplateColumns: `repeat(${tabs.length}, minmax(132px, 1fr))` }}>{tabs.map(([k, label]) => <button key={k} className={`btn ${tab === k ? "primary" : ""}`} onClick={() => setTab(k)}>{label}{(pendingCounts?.[k] ?? 0) > 0 && <span className="approval-notification">{(pendingCounts?.[k] ?? 0) > 99 ? "99+" : pendingCounts?.[k]}</span>}</button>)}</div>
     {data.length === 0 && <p className="muted">Nothing pending here.</p>}
     {data.map((item: any) => {
       const recallable = (tab === "leave" || tab === "official-duty" || tab === "recurring-leave") ? item.status === "approved" : !!item.recallable;
