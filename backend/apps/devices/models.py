@@ -66,6 +66,7 @@ class DeviceRemovalRequest(models.Model):
         REJECTED = "rejected"
 
     device = models.OneToOneField(RegisteredDevice, on_delete=models.CASCADE, related_name="removal_request")
+    reason = models.CharField(max_length=500, blank=True)
     requested_at = models.DateTimeField(auto_now_add=True)
     status = models.CharField(max_length=10, choices=Status.choices, default=Status.PENDING)
     decided_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True,

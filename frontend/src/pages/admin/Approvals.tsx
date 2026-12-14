@@ -78,7 +78,7 @@ export default function Approvals() {
           {tab === "official-duty" && `${item.location} · ${item.start_date} → ${item.end_date} — ${item.reason}${item.status === "approved" ? " · Approved" : ""}`}
           {tab === "recurring-leave" && `Off: ${(item.off_weekdays ?? []).map((day: number) => ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"][day]).join(", ")} · ${item.start_date} → ${item.end_date} — ${item.reason}${item.status === "approved" ? " · Approved" : ""}`}
           {tab === "review" && `${item.date} · ${item.campus} · flags: ${item.flags.join(", ") || "none"}`}
-          {tab === "devices" && `${item.device_label} · IPPIS ${item.ippis} · requested ${new Date(item.requested_at).toLocaleString()}`}
+          {tab === "devices" && `${item.device_label} · IPPIS ${item.ippis} · Reason: ${item.reason || "Not provided"} · requested ${new Date(item.requested_at).toLocaleString()}`}
           {tab === "department-review" && item.detail}
         </small></div>
         {recallable ? <button className="btn recall-btn" onClick={() => openRecall(item, kind)}>Recall</button> : requestAwaitingDecision ? <button className="btn approval-detail-btn" title="Review request details" aria-label="Review request details" onClick={() => openRequest(item, kind)}>✏️ Details</button> : <div className="row">

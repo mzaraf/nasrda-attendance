@@ -1,43 +1,73 @@
+import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { api } from "../../api";
 
-const CARDS: [string, string][] = [
-  ["total_staff", "Total staff"], ["present", "Present"], ["late", "Late"], ["absent", "Absent"],
-  ["on_site", "On-site now"], ["checked_out", "Checked out"], ["official_duty", "Official duty"],
-  ["on_leave", "On leave"],
+const CARDS: [string, string, string][] = [
+  ["total_staff", "Total staff", "neutral"], ["present", "Present", "success"], ["late", "Late", "danger"], ["absent", "Absent", "warning"],
+  ["on_site", "On-site now", "primary"], ["checked_out", "Checked out", "neutral"], ["official_duty", "Official duty", "primary"],
+  ["on_leave", "On leave", "neutral"],
 ];
 const time = (iso?: string) =>
   iso ? new Intl.DateTimeFormat("en-NG", { hour: "numeric", minute: "2-digit", timeZone: "Africa/Lagos" }).format(new Date(iso)) : "—";
+const today = new Intl.DateTimeFormat("en-NG", { weekday: "long", day: "numeric", month: "long", year: "numeric", timeZone: "Africa/Lagos" }).format(new Date());
 
 export default function AdminDashboard() {
+  const [livePage, setLivePage] = useState(1);
   const stats = useQuery({ queryKey: ["dash"], queryFn: () => api.get("/admin/dashboard/").then((r) => r.data), refetchInterval: 15_000 });
-  const live = useQuery({ queryKey: ["live"], queryFn: () => api.get("/admin/attendance/").then((r) => r.data as any[]), refetchInterval: 15_000 });
+  const live = useQuery({
+    queryKey: ["live", livePage],
+    queryFn: () => api.get("/admin/attendance/", { params: { page: livePage } }).then((r) => r.data as { count: number; page: number; page_size: number; results: any[] }),
+    refetchInterval: 15_000,
+  });
+  const totalLivePages = Math.max(1, Math.ceil((live.data?.count ?? 0) / (live.data?.page_size ?? 50)));
 
   return (
-    <div className="page wide">
-      <h2>Today's attendance</h2>
+    <div className="page wide dashboard-page">
+      <section className="dashboard-hero">
+        <div>
+          <p className="dashboard-eyebrow">Attendance overview</p>
+          <h2>Today’s attendance</h2>
+          <p>{today}</p>
+        </div>
+        <div className="dashboard-refresh" aria-label="Live data refreshes automatically"><span></span> Live updates every 15 seconds</div>
+      </section>
       {stats.data?.non_working_reason && <div className="alert success">Office closed today. {stats.data.non_working_reason} No staff are counted as absent.</div>}
-      <div className="stats">
-        {CARDS.map(([k, label]) => (
-          <div className="stat" key={k}><b>{stats.data?.[k] ?? "…"}</b><small>{label}</small></div>
+      <div className="stats dashboard-stats">
+        {CARDS.map(([k, label, tone]) => (
+          <div className={`stat dashboard-stat ${tone}`} key={k}>
+            <small>{label}</small><b>{stats.data?.[k] ?? "…"}</b>
+          </div>
         ))}
       </div>
-      <h3>Live board</h3>
-      <div className="table-wrap">
-        <table>
-          <thead><tr><th>Staff</th><th>Department</th><th>In</th><th>Out</th><th>Status</th><th>Campus</th><th></th></tr></thead>
-          <tbody>
-            {live.data?.map((r) => (
-              <tr key={r.id}>
-                <td>{r.name}<small>{r.ippis}</small></td><td>{r.department}</td>
-                <td>{time(r.check_in_at)}</td><td>{time(r.check_out_at)}</td>
-                <td>{r.status === "late" ? "🔴 Late" : "🟢 On time"}</td><td>{r.campus}</td>
-                <td>{r.review === "review_required" && <span className="pill review">REVIEW REQUIRED</span>}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
+      <section className="dashboard-live-card">
+        <div className="dashboard-live-heading">
+          <div><h3>Live board</h3><p>Attendance recorded today across your permitted staff.</p></div>
+          <span className="dashboard-record-count">{live.data?.count ?? 0} records</span>
+        </div>
+        <div className="table-wrap dashboard-table-wrap">
+          <table>
+            <thead><tr><th>Staff</th><th>Department</th><th>In</th><th>Out</th><th>Status</th><th>Campus</th><th></th></tr></thead>
+            <tbody>
+              {live.data?.results.map((r) => (
+                <tr key={r.id}>
+                  <td><strong>{r.name}</strong><small>{r.ippis}</small></td><td>{r.department || "—"}</td>
+                  <td>{time(r.check_in_at)}</td><td>{time(r.check_out_at)}</td>
+                  <td><span className={`dashboard-status ${r.status === "late" ? "late" : "on-time"}`}>{r.status === "late" ? "Late" : "On time"}</span></td><td>{r.campus}</td>
+                  <td>{r.review === "review_required" && <span className="pill review">REVIEW REQUIRED</span>}</td>
+                </tr>
+              ))}
+              {!live.isLoading && !live.data?.results.length && <tr><td className="dashboard-empty" colSpan={7}>No attendance has been recorded today.</td></tr>}
+            </tbody>
+          </table>
+        </div>
+        {(live.data?.count ?? 0) > 0 && <div className="staff-pagination dashboard-pagination" aria-label="Live board pagination">
+          <small>{live.data?.count} attendance records · Page {livePage} of {totalLivePages}</small>
+          <div>
+            <button className="btn" disabled={livePage === 1} onClick={() => setLivePage((page) => page - 1)}>Previous</button>
+            <button className="btn" disabled={livePage >= totalLivePages} onClick={() => setLivePage((page) => page + 1)}>Next</button>
+          </div>
+        </div>}
+      </section>
     </div>
   );
 }

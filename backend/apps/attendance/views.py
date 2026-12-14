@@ -373,13 +373,18 @@ class DeviceRemovalRequestView(APIView):
         device = request.user.devices.filter(pk=pk, binding_hash__isnull=False, status="active").first()
         if not device:
             raise DomainError("NOT_FOUND", "Approved device not found.", 404)
-        removal, created = DeviceRemovalRequest.objects.get_or_create(device=device, defaults={"status": "pending"})
+        reason = str(request.data.get("reason", "")).strip()
+        if len(reason) > 500:
+            raise DomainError("REMOVAL_REASON_TOO_LONG", "The removal reason must be 500 characters or fewer.")
+        removal, created = DeviceRemovalRequest.objects.get_or_create(
+            device=device, defaults={"status": "pending", "reason": reason}
+        )
         if not created and removal.status == "pending":
             raise DomainError("REMOVAL_ALREADY_REQUESTED", "This device removal is already awaiting administrator approval.", 409)
         if not created:
-            removal.status, removal.decided_by, removal.decided_at = "pending", None, None
-            removal.save(update_fields=["status", "decided_by", "decided_at"])
-        log(request, request.user, "device.removal_requested", device.label)
+            removal.status, removal.reason, removal.decided_by, removal.decided_at = "pending", reason, None, None
+            removal.save(update_fields=["status", "reason", "decided_by", "decided_at"])
+        log(request, request.user, "device.removal_requested", f"{device.label}: {reason}")
         return Response({"status": "pending"}, status=202)
 
 
@@ -390,7 +395,7 @@ class DeviceRemovalQueue(APIView):
     def get(self, request):
         removals = DeviceRemovalRequest.objects.filter(status="pending", device__binding_hash__isnull=False).select_related("device", "device__user").order_by("requested_at")
         return Response([{"id": item.pk, "staff": item.device.user.get_full_name(), "ippis": item.device.user.ippis_number,
-                          "device_label": item.device.label, "requested_at": item.requested_at} for item in removals])
+                          "device_label": item.device.label, "reason": item.reason, "requested_at": item.requested_at} for item in removals])
 
 
 class DeviceRemovalDecide(APIView):
@@ -751,13 +756,20 @@ class AdminLive(APIView):
             qs = qs.filter(user__department_id=dept)
         if st := request.query_params.get("status"):
             qs = qs.filter(check_in_status=st)
-        return Response([{
+        try:
+            page = max(int(request.query_params.get("page", 1)), 1)
+        except (TypeError, ValueError):
+            page = 1
+        page_size = 50
+        total = qs.count()
+        records = qs[(page - 1) * page_size:page * page_size]
+        return Response({"count": total, "page": page, "page_size": page_size, "results": [{
             "id": r.pk, "name": r.user.get_full_name(), "ippis": r.user.ippis_number,
             "department": r.user.department.name if r.user.department_id else "",
             "check_in_at": r.check_in_at, "check_out_at": r.check_out_at,
             "status": r.check_in_status, "campus": r.campus.name,
             "review": r.review_status,
-        } for r in qs[:200]])                   # paginate properly in production
+        } for r in records]})
 
 
 class CampusViewSet(viewsets.ModelViewSet):
