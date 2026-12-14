@@ -29,7 +29,7 @@ export default function AdminDashboard() {
           <h2>Today’s attendance</h2>
           <p>{today}</p>
         </div>
-        <div className="dashboard-refresh" aria-label="Live data refreshes automatically"><span></span> Live updates every 15 seconds</div>
+        <div className="dashboard-refresh" aria-label="Live data refreshes automatically"><span></span> Live</div>
       </section>
       {stats.data?.non_working_reason && <div className="alert success">Office closed today. {stats.data.non_working_reason} No staff are counted as absent.</div>}
       <div className="stats dashboard-stats">
