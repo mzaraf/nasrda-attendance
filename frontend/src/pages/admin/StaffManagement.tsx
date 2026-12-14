@@ -97,13 +97,9 @@ export default function StaffManagement() {
             {staffRows.map((s: Staff) => (
               <tr key={s.id}>
                 <td>{s.ippis_number}</td><td>{s.first_name} {s.last_name}</td>
-                <td>{s.department_name}</td><td>{s.campus_name}</td><td>{s.email}</td>
-                <td>{s.is_active ? "🟢 Active" : "⚪ Inactive"}</td>
-                <td className="row" style={{ gap: 6 }}>
-                  {me?.can_manage_staff && <><button className="link" onClick={() => setEditing(s)}>Edit</button>
-                    <button className="link" onClick={() => toggle.mutate({ id: s.id, active: s.is_active })}>
-                      {s.is_active ? "Deactivate" : "Activate"}</button></>}
-                </td>
+                <td title={s.department_name}>{s.department_name || "—"}</td><td title={s.campus_name}>{s.campus_name || "—"}</td><td title={s.email}>{s.email}</td>
+                <td><span className={`staff-account-status ${s.is_active ? "active" : "inactive"}`}><i aria-hidden="true"></i>{s.is_active ? "Active" : "Inactive"}</span></td>
+                <td>{me?.can_manage_staff && <StaffActions staff={s} disabled={toggle.isPending} onEdit={() => setEditing(s)} onToggle={() => toggle.mutate({ id: s.id, active: s.is_active })} />}</td>
               </tr>
             ))}
             {!staffRows.length && <tr><td colSpan={7} className="staff-empty">No staff match the selected filters.</td></tr>}
@@ -124,6 +120,16 @@ export default function StaffManagement() {
                     onSaved={() => { setEditing(null); qc.invalidateQueries({ queryKey: ["staff"] }); }} />}
     </div>
   );
+}
+
+function StaffActions({ staff, disabled, onEdit, onToggle }: { staff: Staff; disabled: boolean; onEdit: () => void; onToggle: () => void }) {
+  return <details className="staff-actions">
+    <summary>Actions <span aria-hidden="true">⌄</span></summary>
+    <div className="staff-actions-menu">
+      <button type="button" onClick={onEdit}>Edit staff</button>
+      <button type="button" className={staff.is_active ? "danger" : ""} disabled={disabled} onClick={onToggle}>{staff.is_active ? "Deactivate staff" : "Activate staff"}</button>
+    </div>
+  </details>;
 }
 
 function EditStaffModal({ staff, onClose, onSaved }: { staff: Staff; onClose: () => void; onSaved: () => void }) {
