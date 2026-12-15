@@ -7,6 +7,7 @@ from pathlib import Path
 from django.contrib.auth import get_user_model
 from django.db.models import Prefetch
 from django.utils import timezone
+from apps.org.geometry import point_in_polygon
 from . import absence, rules
 from .models import AttendanceLocation, AttendanceRecord
 
@@ -33,6 +34,7 @@ def _scope_heading(campus_name=None, department_name=None):
 def daily_attendance_rows(report_date, department=None, campus=None, campus_name=None, department_name=None):
     qs = _apply_filters(AttendanceRecord.objects.filter(date=report_date), department, campus) \
         .select_related("user", "user__department", "campus") \
+        .prefetch_related("campus__areas") \
         .prefetch_related(Prefetch(
             "locations",
             queryset=AttendanceLocation.objects.filter(event="in").select_related("geofence__campus_area"),
@@ -40,20 +42,20 @@ def daily_attendance_rows(report_date, department=None, campus=None, campus_name
         ))
     rows = [["S/N", "IPPIS", "Name", "Department", "Campus", "Building", "Check-in", "Check-out", "Status", "Activities"]]
     for serial, r in enumerate(qs, start=1):
-        checkin_location = next(
-            (location for location in r.report_checkin_locations
-             if location.geofence_id and location.geofence.campus_area_id),
-            None,
-        )
-        captured_area = (
-            checkin_location.geofence.campus_area.name
-            if checkin_location else r.campus.name
-        )
-        captured_building = (
-            checkin_location.geofence.name if checkin_location and checkin_location.geofence else "Campus area"
-        )
+        checkin_location = next(iter(r.report_checkin_locations), None)
+        # Area-based attendance deliberately has no building geofence. Resolve
+        # the physical area from the recorded GPS point so the report shows its
+        # real name instead of the generic "Campus area" label.
+        captured_location = "—"
+        if checkin_location and checkin_location.geofence_id:
+            captured_location = checkin_location.geofence.name
+        elif checkin_location:
+            matched_area = next((area for area in r.campus.areas.all()
+                                 if point_in_polygon(checkin_location.latitude, checkin_location.longitude, area.boundary)), None)
+            if matched_area:
+                captured_location = matched_area.name
         rows.append([serial, r.user.ippis_number, r.user.get_full_name(),
-                    r.user.department.name if r.user.department_id else "", captured_area, captured_building,
+                    r.user.department.name if r.user.department_id else "", r.campus.name, captured_location,
                     timezone.localtime(r.check_in_at).strftime("%H:%M"),
                     timezone.localtime(r.check_out_at).strftime("%H:%M") if r.check_out_at else "—",
                     r.check_in_status, r.activities.count()])
