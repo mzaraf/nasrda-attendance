@@ -33,6 +33,6 @@ export const errorOf = (e: any): ApiError => {
     if (parts.length) return { code: "VALIDATION", message: parts.join(" ") };
   }
   if (!navigator.onLine || e?.code === "ERR_NETWORK")
-    return { code: "OFFLINE", message: "Internet connection is required to verify and record attendance." };
+    return { code: "OFFLINE", message: "Internet connection is required." };
   return { code: e?.code ?? "UNKNOWN", message: e?.message ?? "Something went wrong. Please try again." };
 };
