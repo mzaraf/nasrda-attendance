@@ -169,7 +169,8 @@ def to_xlsx(rows, title):
     for row_index, row in enumerate(rows, start=5):
         for column_index, value in enumerate(row, start=1):
             cell = ws.cell(row_index, column_index, value)
-            cell.alignment = Alignment(vertical="top", wrap_text=True)
+            is_ippis = rows[0][column_index - 1] == "IPPIS"
+            cell.alignment = Alignment(vertical="top", wrap_text=not is_ippis)
             if row_index == 5:
                 cell.font = Font(bold=True, color="FFFFFF")
                 cell.fill = PatternFill("solid", fgColor="19297D")
@@ -179,7 +180,8 @@ def to_xlsx(rows, title):
             cell.border = Border(bottom=Side(style="hair", color="D5DDE8"))
     for column_index, header in enumerate(rows[0], start=1):
         width = max(len(str(header)) + 4, *(len(str(row[column_index - 1])) + 2 for row in rows[1:]))
-        ws.column_dimensions[chr(64 + column_index)].width = min(max(width, 12), 32)
+        minimum_width = 14 if header == "IPPIS" else 12
+        ws.column_dimensions[chr(64 + column_index)].width = min(max(width, minimum_width), 32)
     ws.freeze_panes = "A6"
     buf = io.BytesIO()
     wb.save(buf)
@@ -224,13 +226,19 @@ def to_pdf(rows, title, generated_by):
     # Allocate width by the longest value in each column and render every cell as a
     # paragraph, so names and long headings never run outside their cells.
     column_weights = [min(max(max(len(str(row[index])) for row in rows), 9), 28) for index in range(len(rows[0]))]
+    for index, header in enumerate(rows[0]):
+        if header == "IPPIS":
+            column_weights[index] = max(column_weights[index], 13)
     total_weight = sum(column_weights)
     widths = [usable_width * weight / total_weight for weight in column_weights]
     header_cell_style = ParagraphStyle("TableHeader", parent=styles["Normal"], fontName="Helvetica-Bold", fontSize=7.5,
                                        leading=9, textColor=colors.white)
     body_cell_style = ParagraphStyle("TableBody", parent=styles["Normal"], fontSize=7.5, leading=9, textColor=colors.HexColor("#14212E"))
-    pdf_rows = [[Paragraph(str(value), header_cell_style if row_index == 0 else body_cell_style)
-                 for value in row] for row_index, row in enumerate(rows)]
+    ippis_cell_style = ParagraphStyle("TableIppis", parent=body_cell_style, splitLongWords=0)
+    pdf_rows = [[Paragraph(
+        str(value),
+        header_cell_style if row_index == 0 else ippis_cell_style if rows[0][column_index] == "IPPIS" else body_cell_style,
+    ) for column_index, value in enumerate(row)] for row_index, row in enumerate(rows)]
     table = Table(pdf_rows, repeatRows=1, colWidths=widths)
     table.setStyle(TableStyle([
         ("BACKGROUND", (0, 0), (-1, 0), colors.HexColor("#19297D")),
