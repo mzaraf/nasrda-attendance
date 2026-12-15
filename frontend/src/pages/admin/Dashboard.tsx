@@ -3,7 +3,7 @@ import { useQuery } from "@tanstack/react-query";
 import { api } from "../../api";
 
 const CARDS: [string, string, string][] = [
-  ["total_staff", "Total staff", "neutral"], ["present", "On time", "success"], ["late", "Late", "danger"], ["absent", "Absent", "warning"],
+  ["total_staff", "Total staff", "neutral"], ["on_time", "On time", "success"], ["late", "Late", "danger"], ["absent", "Absent", "warning"],
   ["on_site", "On-site now", "primary"], ["checked_out", "Checked out", "neutral"], ["official_duty", "Official duty", "primary"],
   ["on_leave", "On leave", "neutral"],
 ];

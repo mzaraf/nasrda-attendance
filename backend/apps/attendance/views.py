@@ -734,6 +734,7 @@ class AdminDashboard(APIView):
             "is_holiday": absence.is_holiday(today), "is_working_day": working_day,
             "non_working_reason": absence.non_working_reason(today),
             "total_staff": total, "present": present,
+            "on_time": recs.filter(check_in_status="on_time").count(),
             "late": recs.filter(check_in_status="late").count(),
             "checked_out": checked_out, "on_site": present - checked_out,
             "absent": max(total - present - len(excused_absences), 0) if working_day and not rules.checkin_is_open(timezone.localtime()) else 0, "official_duty": len(on_duty_ids),
