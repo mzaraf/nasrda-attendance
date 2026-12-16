@@ -25,7 +25,7 @@ export default function History() {
   });
   const records = data?.records ?? [];
   const late = records.filter((r) => r.check_in_status === "late").length;
-  const early = records.filter((r) => r.check_out_status === "early_departure").length;
+  const onTime = records.filter((r) => r.check_in_status === "on_time").length;
 
   return (
     <div className="page">
@@ -37,7 +37,7 @@ export default function History() {
       <div className="card history-summary">
         <div><small>Days present</small><b>{data?.summary.days_present ?? 0}</b></div>
         <div><small>Days absent</small><b>{data?.summary.days_absent ?? 0}</b></div>
-        <div><small>Early</small><b>{early}</b></div>
+        <div><small>On time</small><b>{onTime}</b></div>
         <div><small>Late</small><b>{late}</b></div>
       </div>
       {isLoading && <p className="muted">Loading…</p>}
