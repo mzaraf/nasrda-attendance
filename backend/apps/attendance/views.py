@@ -725,9 +725,10 @@ class AdminDashboard(APIView):
     def get(self, request):
         today = timezone.localdate()
         services.finalize_expired_open_records()
+        all_staff = scoped_staff(request.user)
         staff = attendance_staff(request.user)
         recs = AttendanceRecord.objects.filter(user__in=staff, date=today)
-        total, present = staff.count(), recs.count()
+        total, present = all_staff.count(), recs.count()
         checked_out = recs.filter(check_out_at__isnull=False).count()
         on_duty_ids = absence.on_official_duty(today) & set(staff.values_list("id", flat=True))
         on_leave_ids = (absence.on_approved_leave(today) | absence.on_recurring_leave(today)) & set(staff.values_list("id", flat=True))
