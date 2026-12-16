@@ -1,6 +1,6 @@
 from django.test import SimpleTestCase
 
-from .views import decode_staff_import_csv, mark_duplicate_import_emails, mark_duplicate_import_ippis, normalize_staff_import_identity, staff_import_email_is_valid
+from .views import decode_staff_import_csv, mark_duplicate_import_emails, mark_duplicate_import_ippis, normalize_staff_import_identity, staff_import_email_domain_typo, staff_import_email_is_valid
 
 
 
@@ -44,6 +44,13 @@ class StaffImportNormalizationTests(SimpleTestCase):
         self.assertTrue(staff_import_email_is_valid("ada.okafor@nasrda.gov.ng"))
         self.assertFalse(staff_import_email_is_valid("ada.okafor@"))
         self.assertFalse(staff_import_email_is_valid("ada okafor@example.com"))
+
+    def test_common_mistyped_email_domains_are_flagged_with_a_suggestion(self):
+        self.assertEqual(staff_import_email_domain_typo("ada@gamil.com"), "gmail.com")
+        self.assertEqual(staff_import_email_domain_typo("ada@gmail.co"), "gmail.com")
+        self.assertEqual(staff_import_email_domain_typo("ada@yahool.com"), "yahoo.com")
+        self.assertEqual(staff_import_email_domain_typo("ada@mail.com"), "gmail.com")
+        self.assertIsNone(staff_import_email_domain_typo("ada@nasrda.gov.ng"))
 
     def test_csv_decoder_accepts_windows_encoded_non_breaking_spaces(self):
         decoded = decode_staff_import_csv("First Name,Department\r\nAda,Strategic\u00a0Space\r\n".encode("cp1252"))

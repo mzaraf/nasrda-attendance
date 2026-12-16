@@ -303,6 +303,30 @@ def staff_import_email_is_valid(email):
     return True
 
 
+# Email syntax validation cannot identify a believable but mistyped provider
+# domain. Keep this deliberately limited to well-known personal-address
+# domains, so legitimate organisation domains are never guessed or rejected.
+COMMON_EMAIL_DOMAIN_TYPOS = {
+    "mail.com": "gmail.com",
+    "gamil.com": "gmail.com", "gmial.com": "gmail.com", "gmai.com": "gmail.com",
+    "gmail.co": "gmail.com", "gmail.con": "gmail.com", "gmail.cmo": "gmail.com",
+    "gmail.cm": "gmail.com", "gmail.om": "gmail.com", "gmail.comm": "gmail.com",
+    "yaho.com": "yahoo.com", "yahool.com": "yahoo.com", "yahho.com": "yahoo.com",
+    "yahooo.com": "yahoo.com", "yahoo.co": "yahoo.com", "yahoo.con": "yahoo.com",
+    "yahoo.cmo": "yahoo.com", "yahoo.om": "yahoo.com", "yahoo.comm": "yahoo.com",
+    "hotmal.com": "hotmail.com", "hotmai.com": "hotmail.com", "hotmail.co": "hotmail.com",
+    "hotmail.con": "hotmail.com", "outlok.com": "outlook.com", "outllok.com": "outlook.com",
+    "outlook.co": "outlook.com", "outlook.con": "outlook.com", "icloud.co": "icloud.com",
+    "icloud.con": "icloud.com", "protonmail.co": "protonmail.com", "proton.me.com": "proton.me",
+}
+
+
+def staff_import_email_domain_typo(email):
+    """Return the likely intended domain when a common input mistake is found."""
+    domain = email.rpartition("@")[2].casefold()
+    return COMMON_EMAIL_DOMAIN_TYPOS.get(domain)
+
+
 def decode_staff_import_csv(raw):
     """Read CSV exports from Excel/Windows as well as UTF-8 CSV files."""
     for encoding in ("utf-8-sig", "cp1252"):
@@ -376,6 +400,9 @@ class StaffImportPreview(APIView):
                 errors.append("Missing email")
             elif not staff_import_email_is_valid(row["email"]):
                 errors.append("Invalid email address")
+            elif intended_domain := staff_import_email_domain_typo(row["email"]):
+                entered_domain = row["email"].rpartition("@")[2]
+                errors.append(f"Email domain '{entered_domain}' looks mistyped; did you mean '{intended_domain}'?")
             if row["department"] and row["department"] not in depts:
                 errors.append(f"Unknown department '{row['department']}'")
             if row["campus"] and row["campus"] not in campuses:
