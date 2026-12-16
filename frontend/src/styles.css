@@ -100,6 +100,7 @@ input:-webkit-autofill { -webkit-text-fill-color: var(--text) !important;
 .pill { display: inline-block; padding: 4px 10px; border-radius: 99px; font-size: 12px; font-weight: 700;
         background: #e7edf4; color: var(--navy); margin-top: 6px; }
 .pill.checked_in, .pill.on_time { background: #dff5ea; color: var(--green); }
+.pill.not-applicable { color: #63738a; background: #eaf0f5; }
 .pill.approved { background: #dff5ea; color: var(--green); }
 .pill.rejected { background: #fde2df; color: var(--red); }
 .pill.recalled { background: #e7edf4; color: var(--navy); }

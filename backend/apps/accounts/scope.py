@@ -11,6 +11,16 @@ def scoped_staff(user):
     return qs.none()
 
 
+def is_attendance_exempt(user):
+    """Directors may use attendance features without being measured by them."""
+    return user.groups.filter(name__icontains="director").exists()
+
+
+def attendance_staff(user):
+    """The viewer's staff scope, excluding every role that contains Director."""
+    return scoped_staff(user).exclude(groups__name__icontains="director").distinct()
+
+
 class HasAnyPerm(BasePermission):
     """View sets `required_perms = ["accounts.x", ...]`; user needs at least one."""
     def has_permission(self, request, view):

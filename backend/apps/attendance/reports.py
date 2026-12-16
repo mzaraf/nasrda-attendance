@@ -17,6 +17,7 @@ LOGO_PATH = Path(__file__).resolve().parents[3] / "frontend" / "public" / "logo.
 
 
 def _apply_filters(qs, department=None, campus=None):
+    qs = qs.exclude(user__groups__name__icontains="director").distinct()
     if department:
         qs = qs.filter(user__department_id=department)
     if campus:
@@ -66,7 +67,7 @@ def daily_attendance_rows(report_date, department=None, campus=None, campus_name
 def monthly_summary_rows(year, month, department=None, campus=None, campus_name=None, department_name=None):
     # Monthly attendance includes everyone in the selected scope, including staff who
     # never checked in. Otherwise their absence would be invisible in the report.
-    staff = User.objects.filter(is_active=True).select_related("department")
+    staff = User.objects.filter(is_active=True).exclude(groups__name__icontains="director").distinct().select_related("department")
     if department:
         staff = staff.filter(department_id=department)
     if campus:

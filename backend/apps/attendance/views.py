@@ -23,7 +23,7 @@ from django.http import HttpResponse
 from axes.handlers.proxy import AxesProxyHandler
 from .throttling import IppisLoginRateThrottle
 from . import reports as rpt
-from apps.accounts.scope import HasAnyPerm, scoped_staff
+from apps.accounts.scope import HasAnyPerm, attendance_staff, is_attendance_exempt, scoped_staff
 from apps.audit.services import log
 from apps.core.errors import DomainError
 from apps.core.emailing import send_email
@@ -619,6 +619,12 @@ class History(APIView):
               .select_related("campus"))
         qs = qs.order_by("-date")[:100]
         records = list(qs)
+        if is_attendance_exempt(request.user):
+            return Response({
+                "records": AttendanceRecordSerializer(records, many=True).data,
+                "summary": {"days_present": None, "days_absent": None},
+                "not_applicable": True,
+            })
         present_dates = {record.date for record in records}
         # Future dates must never be counted as absent. Approved requests are
         # evaluated against every elapsed working day, so a late approval also
@@ -719,7 +725,7 @@ class AdminDashboard(APIView):
     def get(self, request):
         today = timezone.localdate()
         services.finalize_expired_open_records()
-        staff = scoped_staff(request.user)
+        staff = attendance_staff(request.user)
         recs = AttendanceRecord.objects.filter(user__in=staff, date=today)
         total, present = staff.count(), recs.count()
         checked_out = recs.filter(check_out_at__isnull=False).count()
@@ -750,7 +756,7 @@ class AdminLive(APIView):
 
     def get(self, request):
         services.finalize_expired_open_records()
-        qs = (AttendanceRecord.objects.filter(user__in=scoped_staff(request.user),
+        qs = (AttendanceRecord.objects.filter(user__in=attendance_staff(request.user),
                                               date=timezone.localdate())
               .select_related("user", "user__department", "campus").order_by("-check_in_at"))
         if dept := request.query_params.get("department"):

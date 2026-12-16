@@ -13,7 +13,7 @@ const openNativePicker = (button: HTMLButtonElement) => {
   if (input.showPicker) input.showPicker();
   else { input.focus(); input.click(); }
 };
-type HistoryResponse = { records: any[]; summary: { days_present: number; days_absent: number } };
+type HistoryResponse = { records: any[]; summary: { days_present: number | null; days_absent: number | null }; not_applicable?: boolean };
 
 export default function History() {
   const [month, setMonth] = useState(new Date().toISOString().slice(0, 7));
@@ -35,10 +35,10 @@ export default function History() {
         <input aria-label="Attendance month" type="month" value={month} onChange={(e) => setMonth(e.target.value)} />
       </div>
       <div className="card history-summary">
-        <div><small>Days present</small><b>{data?.summary.days_present ?? 0}</b></div>
-        <div><small>Days absent</small><b>{data?.summary.days_absent ?? 0}</b></div>
-        <div><small>On time</small><b>{onTime}</b></div>
-        <div><small>Late</small><b>{late}</b></div>
+        <div><small>Days present</small><b>{data?.not_applicable ? "N/A" : data?.summary.days_present ?? 0}</b></div>
+        <div><small>Days absent</small><b>{data?.not_applicable ? "N/A" : data?.summary.days_absent ?? 0}</b></div>
+        <div><small>On time</small><b>{data?.not_applicable ? "N/A" : onTime}</b></div>
+        <div><small>Late</small><b>{data?.not_applicable ? "N/A" : late}</b></div>
       </div>
       {isLoading && <p className="muted">Loading…</p>}
       {!isLoading && records.length === 0 && <p className="muted">No attendance records for this month.</p>}
@@ -48,7 +48,7 @@ export default function History() {
             <b>{new Date(r.date).toLocaleDateString("en-NG", { weekday: "short", day: "numeric", month: "short" })}</b>
             <small>{t(r.check_in_at)} → {t(r.check_out_at)} · {r.activity_count} activities</small>
           </div>
-          <div><span className={`pill ${r.check_in_status}`}>{r.check_in_status === "late" ? "LATE" : "ON TIME"}</span>{/* Temporarily disabled: <button className="btn correction-btn" onClick={() => setSelectedRecord(r.id)}>Request correction</button> */}</div>
+          <div><span className={`pill ${data?.not_applicable ? "not-applicable" : r.check_in_status}`}>{data?.not_applicable ? "N/A" : r.check_in_status === "late" ? "LATE" : "ON TIME"}</span>{/* Temporarily disabled: <button className="btn correction-btn" onClick={() => setSelectedRecord(r.id)}>Request correction</button> */}</div>
         </div>
       ))}
       {/* Temporarily disabled: correction-request modal. */}
