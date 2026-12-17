@@ -50,6 +50,10 @@ class StaffImportNormalizationTests(SimpleTestCase):
         self.assertEqual(staff_import_email_domain_typo("ada@gmail.co"), "gmail.com")
         self.assertEqual(staff_import_email_domain_typo("ada@yahool.com"), "yahoo.com")
         self.assertEqual(staff_import_email_domain_typo("ada@mail.com"), "gmail.com")
+        self.assertEqual(staff_import_email_domain_typo("ada@gnail.com"), "gmail.com")
+        self.assertEqual(staff_import_email_domain_typo("ada@outllok.com"), "outlook.com")
+        self.assertEqual(staff_import_email_domain_typo("ada@hotmail.cmo"), "hotmail.com")
+        self.assertEqual(staff_import_email_domain_typo("ada@icloud.con"), "icloud.com")
         self.assertIsNone(staff_import_email_domain_typo("ada@nasrda.gov.ng"))
 
     def test_csv_decoder_accepts_windows_encoded_non_breaking_spaces(self):
