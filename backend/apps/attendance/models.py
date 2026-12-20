@@ -101,6 +101,60 @@ class AttendanceLocation(models.Model):
     recorded_at = models.DateTimeField()
 
 
+class AttendanceEvent(models.Model):
+    """A one-off meeting/event register, deliberately separate from daily attendance."""
+    class Status(models.TextChoices):
+        DRAFT = "draft", "Draft"
+        CHECK_IN_OPEN = "check_in_open", "Check-in open"
+        CHECK_IN_CLOSED = "check_in_closed", "Check-in closed"
+        CHECK_OUT_OPEN = "check_out_open", "Check-out open"
+        COMPLETED = "completed", "Completed"
+
+    class LocationScope(models.TextChoices):
+        AREA = "area", "Campus area"
+        BUILDING = "building", "Building"
+
+    name = models.CharField(max_length=160)
+    description = models.TextField(blank=True)
+    campus = models.ForeignKey("org.Campus", on_delete=models.PROTECT, related_name="attendance_events")
+    campus_area = models.ForeignKey("org.CampusArea", on_delete=models.PROTECT, related_name="attendance_events")
+    building = models.ForeignKey("org.Geofence", null=True, blank=True, on_delete=models.PROTECT,
+                                 related_name="attendance_events")
+    location_scope = models.CharField(max_length=12, choices=LocationScope.choices, default=LocationScope.AREA)
+    status = models.CharField(max_length=20, choices=Status.choices, default=Status.DRAFT)
+    access_token = models.UUIDField(default=uuid.uuid4, unique=True, editable=False)
+    created_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL,
+                                   related_name="created_attendance_events")
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ["-created_at"]
+
+
+class AttendanceEventRecord(models.Model):
+    event = models.ForeignKey(AttendanceEvent, on_delete=models.CASCADE, related_name="records")
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="event_attendance")
+    department = models.ForeignKey("org.Department", null=True, blank=True, on_delete=models.PROTECT,
+                                   related_name="event_attendance_records")
+    check_in_at = models.DateTimeField(null=True, blank=True)
+    check_out_at = models.DateTimeField(null=True, blank=True)
+    check_in_latitude = models.FloatField(null=True, blank=True)
+    check_in_longitude = models.FloatField(null=True, blank=True)
+    check_in_accuracy_m = models.FloatField(null=True, blank=True)
+    check_out_latitude = models.FloatField(null=True, blank=True)
+    check_out_longitude = models.FloatField(null=True, blank=True)
+    check_out_accuracy_m = models.FloatField(null=True, blank=True)
+    check_in_match_distance = models.FloatField(null=True, blank=True)
+    check_out_match_distance = models.FloatField(null=True, blank=True)
+    ip_address = models.GenericIPAddressField(null=True)
+    user_agent = models.CharField(max_length=300, blank=True)
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=["event", "user"], name="uniq_event_attendance_per_staff")]
+        indexes = [models.Index(fields=["event", "check_in_at"])]
+
+
 class ActivityCategory(models.Model):
     name = models.CharField(max_length=80, unique=True)
     is_active = models.BooleanField(default=True)

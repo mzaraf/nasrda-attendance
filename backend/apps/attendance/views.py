@@ -33,10 +33,11 @@ from apps.org.models import Campus, CampusArea, Geofence
 from apps.org.models import Department
 from apps.org.boundary_import import import_boundary
 from . import absence, face, rules, services, totp
-from .models import (ActivityAttachment, ActivityCategory, AttendanceRecord, DailyActivity, AttendanceCorrection, Holiday, LeaveRecord, OfficialDuty, RecurringLeaveSchedule, FaceProfile, FaceVerification)
+from .models import (ActivityAttachment, ActivityCategory, AttendanceRecord, DailyActivity, AttendanceCorrection, Holiday, LeaveRecord, OfficialDuty, RecurringLeaveSchedule, FaceProfile, FaceVerification, AttendanceEvent, AttendanceEventRecord)
 from .serializers import (ActivitySerializer, AttendanceRecordSerializer, CampusAreaSerializer, CampusSerializer,
                           CategorySerializer, GeofenceSerializer, LocationInputSerializer,
-                          CorrectionSerializer, HolidaySerializer, LeaveSerializer, OfficialDutySerializer, RecurringLeaveSerializer)
+                          CorrectionSerializer, HolidaySerializer, LeaveSerializer, OfficialDutySerializer, RecurringLeaveSerializer,
+                          AttendanceEventSerializer, AttendanceEventRecordSerializer)
 
 
 # ---------- Auth ----------
@@ -239,6 +240,193 @@ class KioskAttendance(APIView):
         record = services.check_in(request, user, payload, kiosk=kiosk) if action == "check-in" else services.check_out(request, user, payload, kiosk=kiosk)
         log(request, user, f"kiosk.{action.replace('-', '_')}", kiosk.label, new={"record": record.pk, "kiosk": kiosk.pk})
         return Response(AttendanceRecordSerializer(record).data, status=201)
+
+
+# ---------- One-off event attendance ----------
+def _event_location_is_valid(event, data):
+    """Validate the exact area/building selected by the event organiser."""
+    from . import geo
+    from apps.org.geometry import point_in_polygon
+
+    lat, lng, accuracy = data["latitude"], data["longitude"], data["accuracy"]
+    if data.get("mock_location_detected"):
+        raise DomainError("MOCK_LOCATION_DETECTED", "This device reported a mocked location. Turn off mock-location tools and try again.", 403)
+    if accuracy > get_setting("min_accuracy_m"):
+        raise DomainError("ACCURACY_INSUFFICIENT", "Your location accuracy is currently insufficient. Move to an open area and try again.")
+    if not event.campus_area.is_active or not point_in_polygon(lat, lng, event.campus_area.boundary):
+        raise DomainError("OUTSIDE_EVENT_LOCATION", f"You must be within the {event.campus_area.name} campus area to record this event attendance.", 403)
+    if event.location_scope == AttendanceEvent.LocationScope.BUILDING:
+        building = event.building
+        if not building or not building.is_active:
+            raise DomainError("EVENT_LOCATION_UNAVAILABLE", "This event's building boundary is no longer available.", 409)
+        inside, _ = geo.inside_geofence(building, lat, lng, (event.campus.latitude, event.campus.longitude))
+        if not inside:
+            raise DomainError("OUTSIDE_EVENT_LOCATION", f"You must be within {building.name} to record this event attendance.", 403)
+
+
+class AttendanceEventList(APIView):
+    permission_classes = [IsAuthenticated, HasAnyPerm]
+    required_perms = ["accounts.geofence_manage"]
+
+    def get(self, request):
+        events = AttendanceEvent.objects.select_related("campus", "campus_area", "building").all()
+        payload = []
+        for event in events:
+            item = AttendanceEventSerializer(event).data
+            item["check_in_count"] = event.records.filter(check_in_at__isnull=False).count()
+            item["check_out_count"] = event.records.filter(check_out_at__isnull=False).count()
+            payload.append(item)
+        return Response(payload)
+
+    def post(self, request):
+        serializer = AttendanceEventSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        event = serializer.save(created_by=request.user)
+        log(request, request.user, "event.created", event.name, new=AttendanceEventSerializer(event).data)
+        payload = AttendanceEventSerializer(event).data
+        payload.update({"check_in_count": 0, "check_out_count": 0})
+        return Response(payload, status=201)
+
+
+class AttendanceEventDetail(APIView):
+    permission_classes = [IsAuthenticated, HasAnyPerm]
+    required_perms = ["accounts.geofence_manage"]
+
+    def _event(self, pk):
+        event = AttendanceEvent.objects.select_related("campus", "campus_area", "building").filter(pk=pk).first()
+        if not event:
+            raise DomainError("EVENT_NOT_FOUND", "This event could not be found.", 404)
+        return event
+
+    def patch(self, request, pk):
+        event = self._event(pk)
+        requested_status = request.data.get("status")
+        if requested_status:
+            transitions = {
+                AttendanceEvent.Status.DRAFT: {AttendanceEvent.Status.CHECK_IN_OPEN, AttendanceEvent.Status.COMPLETED},
+                AttendanceEvent.Status.CHECK_IN_OPEN: {AttendanceEvent.Status.CHECK_IN_CLOSED},
+                AttendanceEvent.Status.CHECK_IN_CLOSED: {AttendanceEvent.Status.CHECK_IN_OPEN, AttendanceEvent.Status.CHECK_OUT_OPEN, AttendanceEvent.Status.COMPLETED},
+                AttendanceEvent.Status.CHECK_OUT_OPEN: {AttendanceEvent.Status.COMPLETED},
+                AttendanceEvent.Status.COMPLETED: set(),
+            }
+            if requested_status != event.status and requested_status not in transitions[event.status]:
+                raise DomainError("INVALID_EVENT_TRANSITION", "Follow the event sequence: open check-in, close check-in, open check-out, then complete the event.", 409)
+        old = AttendanceEventSerializer(event).data
+        serializer = AttendanceEventSerializer(event, data=request.data, partial=True)
+        serializer.is_valid(raise_exception=True)
+        event = serializer.save()
+        log(request, request.user, "event.updated", event.name, previous=old, new=AttendanceEventSerializer(event).data)
+        payload = AttendanceEventSerializer(event).data
+        payload.update({
+            "check_in_count": event.records.filter(check_in_at__isnull=False).count(),
+            "check_out_count": event.records.filter(check_out_at__isnull=False).count(),
+        })
+        return Response(payload)
+
+    def delete(self, request, pk):
+        event = self._event(pk)
+        if event.records.exists():
+            raise DomainError("EVENT_HAS_ATTENDANCE", "An event with attendance records cannot be deleted. Mark it completed instead.", 409)
+        name = event.name
+        event.delete()
+        log(request, request.user, "event.deleted", name)
+        return Response(status=204)
+
+
+class AttendanceEventRecords(APIView):
+    permission_classes = [IsAuthenticated, HasAnyPerm]
+    required_perms = ["accounts.geofence_manage"]
+
+    def get(self, request, pk):
+        if not AttendanceEvent.objects.filter(pk=pk).exists():
+            raise DomainError("EVENT_NOT_FOUND", "This event could not be found.", 404)
+        records = AttendanceEventRecord.objects.filter(event_id=pk).select_related("user").order_by("user__first_name", "user__last_name")
+        return Response(AttendanceEventRecordSerializer(records, many=True).data)
+
+
+class PublicAttendanceEvent(APIView):
+    permission_classes = [AllowAny]
+    authentication_classes = []
+    throttle_classes = [ScopedRateThrottle]
+    throttle_scope = "login"
+
+    def _event(self, token):
+        event = AttendanceEvent.objects.select_related("campus", "campus_area", "building").filter(access_token=token).first()
+        if not event:
+            raise DomainError("EVENT_NOT_FOUND", "This event link is not valid.", 404)
+        return event
+
+    def get(self, request, token):
+        event = self._event(token)
+        get_token(request)  # public QR page also needs a CSRF cookie before its POST
+        return Response({"name": event.name, "description": event.description, "status": event.status,
+                         "location": event.building.name if event.location_scope == "building" and event.building else event.campus_area.name,
+                         "location_scope": event.location_scope})
+
+    def post(self, request, token):
+        event = self._event(token)
+        action = request.data.get("action")
+        required_status = "check_in_open" if action == "check-in" else "check_out_open"
+        if action not in ("check-in", "check-out"):
+            raise DomainError("INVALID_EVENT_ACTION", "Choose check-in or check-out.")
+        if event.status != required_status:
+            message = "Check-in is not open for this event yet." if action == "check-in" else "Check-out is not open for this event yet."
+            raise DomainError("EVENT_ACTION_UNAVAILABLE", message, 409)
+        ippis = str(request.data.get("ippis_number", "")).strip()
+        user = get_user_model().objects.filter(ippis_number=ippis, is_active=True).first()
+        if not user:
+            raise DomainError("IPPIS_NOT_FOUND", "We could not find an active staff profile for this IPPIS number.", 404)
+        profile = FaceProfile.objects.filter(user=user, status="active").first()
+        if not profile:
+            raise DomainError("FACE_ENROLLMENT_REQUIRED", "Your face profile has not been registered. Contact an administrator for assistance.", 409)
+        data = LocationInputSerializer(data=request.data)
+        data.is_valid(raise_exception=True)
+        _event_location_is_valid(event, data.validated_data)
+        distance = face.verify(request.data.get("images", []), profile.template_encrypted)
+        now = timezone.now()
+        with transaction.atomic():
+            record, created = AttendanceEventRecord.objects.select_for_update().get_or_create(
+                event=event, user=user, defaults={"department": user.department}
+            )
+            if not created and not record.department_id and user.department_id:
+                # Backfill records created before department capture was introduced.
+                record.department = user.department
+            if action == "check-in":
+                if record.check_in_at:
+                    raise DomainError("EVENT_ALREADY_CHECKED_IN", "You have already checked in for this event.", 409)
+                record.check_in_at, record.check_in_latitude, record.check_in_longitude = now, data.validated_data["latitude"], data.validated_data["longitude"]
+                record.check_in_accuracy_m, record.check_in_match_distance = data.validated_data["accuracy"], distance
+            else:
+                if not record.check_in_at:
+                    raise DomainError("EVENT_CHECK_IN_REQUIRED", "Check in to this event before checking out.", 409)
+                if record.check_out_at:
+                    raise DomainError("EVENT_ALREADY_CHECKED_OUT", "You have already checked out of this event.", 409)
+                record.check_out_at, record.check_out_latitude, record.check_out_longitude = now, data.validated_data["latitude"], data.validated_data["longitude"]
+                record.check_out_accuracy_m, record.check_out_match_distance = data.validated_data["accuracy"], distance
+            record.ip_address = request.META.get("REMOTE_ADDR")
+            record.user_agent = request.META.get("HTTP_USER_AGENT", "")[:300]
+            record.save()
+        log(request, user, f"event.{action.replace('-', '_')}", event.name, new={"event": event.pk, "record": record.pk})
+        return Response({"message": f"Event {action} recorded successfully.", "action": action, "recorded_at": now}, status=201)
+
+
+class AttendanceEventQRCode(APIView):
+    permission_classes = [AllowAny]
+    authentication_classes = []
+
+    def get(self, request, token):
+        if not AttendanceEvent.objects.filter(access_token=token).exists():
+            raise DomainError("EVENT_NOT_FOUND", "This event link is not valid.", 404)
+        try:
+            import qrcode
+            from qrcode.image.svg import SvgPathImage
+        except ImportError:
+            raise DomainError("QR_UNAVAILABLE", "QR-code support is not installed on this server. Install the project requirements and try again.", 503)
+        from io import BytesIO
+        url = request.build_absolute_uri(f"/event/{token}")
+        image = qrcode.make(url, image_factory=SvgPathImage, border=2)
+        output = BytesIO(); image.save(output)
+        return HttpResponse(output.getvalue(), content_type="image/svg+xml")
 
 
 class MFAVerifyLogin(APIView):

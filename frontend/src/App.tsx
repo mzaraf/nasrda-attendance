@@ -22,6 +22,8 @@ import Departments from "./pages/admin/Departments";
 import Holidays from "./pages/admin/Holidays";
 import Kiosks from "./pages/admin/Kiosks";
 import Kiosk from "./pages/Kiosk";
+import EventAttendance from "./pages/admin/EventAttendance";
+import EventCheckin from "./pages/EventCheckin";
 import "./styles.css";
 
 // Keep the active screen stable when a staff member switches apps or returns to the browser.
@@ -48,6 +50,7 @@ const ADMIN_LINKS = [
   { to: "/admin/reports", icon: "📄", label: "Reports", access: "can_export_reports" },
   { to: "/admin/audit", icon: "📜", label: "Audit log", access: "can_view_audit" },
   { to: "/admin/geofence", icon: "🗺️", label: "Geofences", access: "can_manage_geofence" },
+  { to: "/admin/events", icon: "📋", label: "Event attendance", access: "can_manage_geofence" },
   { to: "/admin/kiosks", icon: "📱", label: "Kiosks", access: "can_manage_devices" },
 ];
 
@@ -131,6 +134,7 @@ function Shell() {
           {me.can_export_reports && <Route path="/admin/reports" element={<Reports />} />}
           {me.can_view_audit && <Route path="/admin/audit" element={<AuditLog />} />}
           {me.can_manage_geofence && <Route path="/admin/geofence" element={<GeofenceEditor />} />}
+          {me.can_manage_geofence && <Route path="/admin/events" element={<EventAttendance />} />}
           {me.can_manage_devices && <Route path="/admin/kiosks" element={<Kiosks />} />}
           <Route path="*" element={<Navigate to="/" />} />
         </Routes>
@@ -143,7 +147,7 @@ function Shell() {
 export default function App() {
   return (
     <QueryClientProvider client={qc}>
-      <AuthProvider><BrowserRouter><Routes><Route path="/kiosk" element={<Kiosk />} /><Route path="*" element={<Shell />} /></Routes></BrowserRouter></AuthProvider>
+      <AuthProvider><BrowserRouter><Routes><Route path="/kiosk" element={<Kiosk />} /><Route path="/event/:token" element={<EventCheckin />} /><Route path="*" element={<Shell />} /></Routes></BrowserRouter></AuthProvider>
     </QueryClientProvider>
   );
 }

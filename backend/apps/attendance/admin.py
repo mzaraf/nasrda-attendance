@@ -1,7 +1,10 @@
 from django.contrib import admin
 
 from .models import (ActivityAttachment, ActivityCategory, AttendanceLocation,
-                     AttendanceRecord, DailyActivity, FaceProfile, FaceVerification)
+                     AttendanceRecord, DailyActivity, FaceProfile, FaceVerification, AttendanceEvent, AttendanceEventRecord)
+
+admin.site.register(AttendanceEvent)
+admin.site.register(AttendanceEventRecord)
 
 
 @admin.register(FaceProfile)

@@ -5,7 +5,7 @@ from rest_framework import serializers
 
 from apps.org.models import Campus, CampusArea, Department, Geofence
 from apps.org.geometry import polygon_within_polygon
-from .models import ActivityCategory, AttendanceRecord, DailyActivity, AttendanceCorrection, Holiday, LeaveRecord, OfficialDuty, RecurringLeaveSchedule
+from .models import ActivityCategory, AttendanceRecord, DailyActivity, AttendanceCorrection, Holiday, LeaveRecord, OfficialDuty, RecurringLeaveSchedule, AttendanceEvent, AttendanceEventRecord
 
 
 class LocationInputSerializer(serializers.Serializer):
@@ -17,6 +17,40 @@ class LocationInputSerializer(serializers.Serializer):
     mock_location_detected = serializers.BooleanField(required=False, default=False)
     face_verification_id = serializers.UUIDField(required=False)
     device_token = serializers.CharField(required=False, max_length=160)
+
+
+class AttendanceEventSerializer(serializers.ModelSerializer):
+    campus_name = serializers.CharField(source="campus.name", read_only=True)
+    campus_area_name = serializers.CharField(source="campus_area.name", read_only=True)
+    building_name = serializers.CharField(source="building.name", read_only=True)
+    class Meta:
+        model = AttendanceEvent
+        fields = ["id", "name", "description", "campus", "campus_name", "campus_area", "campus_area_name",
+                  "building", "building_name", "location_scope", "status", "access_token", "created_at", "updated_at"]
+        read_only_fields = ["access_token", "created_at", "updated_at"]
+
+    def validate(self, attrs):
+        campus = attrs.get("campus") or getattr(self.instance, "campus", None)
+        area = attrs.get("campus_area") or getattr(self.instance, "campus_area", None)
+        building = attrs.get("building", getattr(self.instance, "building", None))
+        scope = attrs.get("location_scope") or getattr(self.instance, "location_scope", None)
+        if area and campus and area.campus_id != campus.id:
+            raise serializers.ValidationError({"campus_area": "Choose a campus area that belongs to the selected campus."})
+        if scope == AttendanceEvent.LocationScope.BUILDING:
+            if not building:
+                raise serializers.ValidationError({"building": "Choose the building where the event will be held."})
+            if building.campus_id != campus.id or building.campus_area_id != area.id:
+                raise serializers.ValidationError({"building": "Choose a building within the selected campus area."})
+        return attrs
+
+
+class AttendanceEventRecordSerializer(serializers.ModelSerializer):
+    staff_name = serializers.CharField(source="user.get_full_name", read_only=True)
+    ippis_number = serializers.CharField(source="user.ippis_number", read_only=True)
+    department_name = serializers.CharField(source="department.name", read_only=True)
+    class Meta:
+        model = AttendanceEventRecord
+        fields = ["id", "staff_name", "ippis_number", "department_name", "check_in_at", "check_out_at"]
 
 
 class AttendanceRecordSerializer(serializers.ModelSerializer):

@@ -34,6 +34,9 @@ api = [
     path("kiosk/enroll/", v.KioskEnroll.as_view()),
     path("kiosk/attendance/", v.KioskAttendance.as_view()),
 
+    path("events/<uuid:token>/", v.PublicAttendanceEvent.as_view()),
+    path("events/<uuid:token>/qr.svg", v.AttendanceEventQRCode.as_view()),
+
     path("reports/export/", v.ReportExport.as_view()),
     path("reports/scope/", v.ReportScope.as_view()),
 
@@ -79,6 +82,9 @@ api = [
     path("admin/permissions/", av.PermissionList.as_view()),
     path("admin/kiosks/", v.KioskAdminList.as_view()),
     path("admin/kiosks/<int:pk>/", v.KioskAdminDetail.as_view()),
+    path("admin/events/", v.AttendanceEventList.as_view()),
+    path("admin/events/<int:pk>/", v.AttendanceEventDetail.as_view()),
+    path("admin/events/<int:pk>/records/", v.AttendanceEventRecords.as_view()),
     path("admin/campus-areas/import-boundary/", v.CampusAreaBoundaryImport.as_view()),
     path("admin/campus-areas/reorder/", v.CampusAreaReorder.as_view()),
 
