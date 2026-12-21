@@ -6,6 +6,7 @@ from rest_framework.test import APIRequestFactory
 
 from .throttling import IppisLoginRateThrottle
 from .views import LoginView
+from .face import _enhance_lighting
 
 
 class IppisLoginRateThrottleTests(SimpleTestCase):
@@ -65,3 +66,20 @@ class IppisLoginRateThrottleTests(SimpleTestCase):
         self.assertEqual(response.data["code"], "IPPIS_NOT_FOUND")
         self.assertIn("contact your administrator", response.data["message"])
         authenticate.assert_not_called()
+
+
+class FaceLightingEnhancementTests(SimpleTestCase):
+    def test_dark_capture_is_brightened_before_matching(self):
+        import numpy as np
+
+        capture = np.full((12, 12, 3), 45, dtype=np.uint8)
+        improved = _enhance_lighting(capture)
+
+        self.assertEqual(improved.dtype, capture.dtype)
+        self.assertGreater(float(improved.mean()), float(capture.mean()))
+
+    def test_well_lit_capture_is_not_changed(self):
+        import numpy as np
+
+        capture = np.full((12, 12, 3), 150, dtype=np.uint8)
+        self.assertTrue(np.array_equal(_enhance_lighting(capture), capture))

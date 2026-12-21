@@ -76,6 +76,33 @@ def _image(value: str):
         raise DomainError("INVALID_FACE_CAPTURE", "The camera image is invalid.")
 
 
+def _enhance_lighting(image):
+    """Apply a conservative gamma/contrast correction only to dark, flat frames.
+
+    This runs on the server as well as the browser so every client (including a
+    kiosk or a future native app) receives the same pre-matching treatment.
+    It never bypasses face detection, liveness, or the similarity threshold.
+    """
+    import numpy as np
+
+    source = np.asarray(image)
+    pixels = source.astype("float32")
+    scale = 1.0 if pixels.max() <= 1.5 else 255.0
+    normalised = pixels / scale
+    luma = (0.2126 * normalised[..., 0]) + (0.7152 * normalised[..., 1]) + (0.0722 * normalised[..., 2])
+    brightness, contrast = float(luma.mean()), float(luma.std())
+    if brightness >= 0.40 and contrast >= 0.12:
+        return image
+    if brightness < 0.40:
+        gamma = max(0.58, min(0.90, math.log(0.55) / math.log(max(brightness, 0.08))))
+        normalised = np.power(normalised, gamma)
+    if contrast < 0.12:
+        mean = normalised.mean(axis=(0, 1), keepdims=True)
+        normalised = ((normalised - mean) * 1.12) + mean
+    corrected = np.clip(normalised * scale, 0, scale)
+    return corrected.astype(source.dtype)
+
+
 @lru_cache(maxsize=1)
 def _deepface():
     try:
@@ -107,7 +134,7 @@ def _embedding(image) -> list[float]:
         # faster than RetinaFace on CPU. Passive anti-spoofing stays enabled by
         # default and can be deliberately changed only through deployment config.
         faces = DeepFace.extract_faces(
-            image,
+            _enhance_lighting(image),
             detector_backend=os.environ.get("FACE_DETECTOR_BACKEND", "opencv"),
             enforce_detection=True,
             anti_spoofing=_env_enabled("FACE_ANTI_SPOOFING"),
@@ -116,7 +143,9 @@ def _embedding(image) -> list[float]:
             raise DomainError("FACE_CAPTURE_INVALID", "Show exactly one face clearly to the camera.")
         if _env_enabled("FACE_ANTI_SPOOFING") and not faces[0].get("is_real", False):
             raise DomainError("LIVENESS_FAILED", "We could not confirm a live face. Please try again without a photo or screen.", 403)
-        result = DeepFace.represent(faces[0]["face"], model_name="ArcFace", detector_backend="skip", enforce_detection=False)
+        # A second, small correction on the cropped face deals with backlit
+        # selfies where the background made the whole-frame brightness appear OK.
+        result = DeepFace.represent(_enhance_lighting(faces[0]["face"]), model_name="ArcFace", detector_backend="skip", enforce_detection=False)
         return [float(value) for value in result[0]["embedding"]]
     except DomainError:
         raise
