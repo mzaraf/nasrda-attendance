@@ -202,7 +202,16 @@ input:-webkit-autofill { -webkit-text-fill-color: var(--text) !important;
 .dashboard-status { display: inline-block; padding: 5px 9px; border-radius: 999px; font-size: 12px; font-weight: 800; }.dashboard-status.on-time { color: #087543; background: #e0f7ea; }.dashboard-status.late { color: #aa352f; background: #fde6e3; }
 .dashboard-live-filters { display: flex; flex-wrap: wrap; align-items: center; gap: 9px; padding: 13px 22px; border-bottom: 1px solid #e8edf4; background: #fff; }.dashboard-live-filters input { flex: 1 1 230px; min-width: 0; height: 48px; margin: 0; }.dashboard-live-filters select { flex: 1 1 175px; width: auto; min-width: 0; height: 48px; min-height: 48px; margin: 0; padding: 0 38px 0 14px; line-height: normal; }.dashboard-live-filters .link { width: auto; margin: 0; padding: 7px 5px; white-space: nowrap; }
 .dashboard-empty { padding: 38px 16px !important; color: #71839c !important; text-align: center; }.dashboard-pagination { padding: 15px 20px; margin: 0; border-top: 1px solid #e8edf4; }
-@media (min-width: 720px) { .dashboard-stats { grid-template-columns: repeat(4, 1fr); } }
+@media (min-width: 720px) {
+  /* A desktop live board behaves like an operational register: its summary,
+     filters, and column labels stay in view while staff rows move below. */
+  .dashboard-page { --dashboard-summary-height: 240px; --dashboard-live-head-height: 160px; }
+  .dashboard-stats { position: sticky; top: 0; z-index: 8; grid-template-columns: repeat(4, 1fr); margin-bottom: 14px; padding: 10px 0; background: var(--bg); }
+  .dashboard-live-sticky-head { top: var(--dashboard-summary-height); }
+  .dashboard-table-wrap { overflow: visible; }
+  .dashboard-table-wrap table { min-width: 0; }
+  .dashboard-table-wrap th { top: calc(var(--dashboard-summary-height) + var(--dashboard-live-head-height)); z-index: 4; }
+}
 @media (max-width: 620px) { .dashboard-hero { align-items: flex-start; flex-direction: column; gap: 16px; padding: 20px; }.dashboard-live-heading { align-items: flex-start; flex-direction: column; }.dashboard-live-filters { padding: 12px 16px; }.dashboard-live-filters input, .dashboard-live-filters select { flex-basis: 100%; width: 100%; }.dashboard-pagination { align-items: flex-start; flex-direction: column; }.dashboard-pagination > div { width: 100%; }.dashboard-pagination .btn { flex: 1 1 0; } }
 .staff-toolbar { display: flex; align-items: center; gap: 12px; margin: 16px 0 20px; }
 .staff-toolbar .staff-search { flex: 1 1 280px; min-width: 0; height: 48px; margin: 0; }
