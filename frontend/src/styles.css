@@ -236,6 +236,18 @@ input:-webkit-autofill { -webkit-text-fill-color: var(--text) !important;
   .dashboard-record-count { padding: 6px 9px; font-size: 11px; }
   .dashboard-live-filters { padding: 10px 18px; }
 }
+
+@media (min-width: 1024px) {
+  /* Desktop dashboard: prevent a competing browser/page scroll. The Live Board
+     receives the remaining viewport height and is the only vertical scroller. */
+  .dashboard-page { height: 100dvh; box-sizing: border-box; display: flex; flex-direction: column; overflow: hidden; padding-bottom: 16px; }
+  .dashboard-hero, .dashboard-stats { flex: 0 0 auto; }
+  .dashboard-live-card { display: flex; flex: 1 1 auto; min-height: 0; flex-direction: column; overflow: hidden; }
+  .dashboard-live-sticky-head { position: static; flex: 0 0 auto; box-shadow: none; }
+  .dashboard-table-wrap { flex: 1 1 auto; min-height: 0; max-height: none; overflow: auto; }
+  .dashboard-table-wrap thead, .dashboard-table-wrap th { position: sticky; top: 0; }
+  .dashboard-pagination { flex: 0 0 auto; }
+}
 @media (max-width: 620px) { .dashboard-hero { align-items: flex-start; flex-direction: column; gap: 16px; padding: 20px; }.dashboard-live-heading { align-items: flex-start; flex-direction: column; }.dashboard-live-filters { padding: 12px 16px; }.dashboard-live-filters input, .dashboard-live-filters select { flex-basis: 100%; width: 100%; }.dashboard-pagination { align-items: flex-start; flex-direction: column; }.dashboard-pagination > div { width: 100%; }.dashboard-pagination .btn { flex: 1 1 0; } }
 .staff-toolbar { display: flex; align-items: center; gap: 12px; margin: 16px 0 20px; }
 .staff-toolbar .staff-search { flex: 1 1 280px; min-width: 0; height: 48px; margin: 0; }
