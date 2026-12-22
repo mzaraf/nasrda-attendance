@@ -980,13 +980,17 @@ class AdminLiveFilters(APIView):
 
     def get(self, request):
         staff = attendance_staff(request.user)
-        departments = Department.objects.filter(pk__in=staff.exclude(department_id=None).values("department_id")).order_by("name")
+        departments = Department.objects.filter(
+            pk__in=staff.exclude(department_id=None).values("department_id")
+        ).prefetch_related("campuses").order_by("name")
         if request.user.has_perm("accounts.attendance_view_all"):
             campuses = Campus.objects.filter(is_active=True).order_by("name")
         else:
             campuses = Campus.objects.filter(pk__in=staff.exclude(primary_campus_id=None).values("primary_campus_id"), is_active=True).order_by("name")
         return Response({"campuses": [{"id": item.pk, "name": item.name} for item in campuses],
-                         "departments": [{"id": item.pk, "name": item.name} for item in departments]})
+                         "departments": [{"id": item.pk, "name": item.name,
+                                          "campus_ids": list(item.campuses.values_list("id", flat=True))}
+                                         for item in departments]})
 
 
 class CampusViewSet(viewsets.ModelViewSet):
