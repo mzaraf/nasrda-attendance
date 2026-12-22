@@ -451,6 +451,12 @@ th, td { padding: 10px 12px; text-align: left; border-bottom: 1px solid #edf1f5;
 @media (max-width: 720px) { .event-form-grid { grid-template-columns: 1fr; }.event-description { grid-column: auto; }.event-row { grid-template-columns: 1fr auto; }.event-row > small { display: none; }.event-qr { align-items: flex-start; flex-direction: column; }.event-checkin-page { padding: 14px; }.event-checkin-card { padding: 19px; }.event-camera, .event-camera video { min-height: 240px; } }
 @media print { body * { visibility: hidden !important; } .event-print-sheet, .event-print-sheet * { visibility: visible !important; } .event-print-sheet { position: fixed; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 28mm; color: #102d61; text-align: center; background: #fff; } .event-print-sheet > img:first-child { width: 80px; height: 80px; object-fit: contain; } .event-print-sheet p { margin: 10px 0 2px; font-size: 12px; font-weight: 800; letter-spacing: .12em; text-transform: uppercase; } .event-print-sheet h1 { max-width: 180mm; margin: 7px 0; font-size: 28px; } .event-print-sheet h2 { margin: 0 0 20px; color: #52677f; font-size: 17px; font-weight: 600; } .event-print-sheet .event-print-qr { width: 112mm; height: 112mm; padding: 6mm; } .event-print-sheet strong { margin-top: 10px; font-size: 16px; }.event-print-sheet small { margin-top: 5px; color: #52677f; } }
 
+/* Must follow the shared desktop page padding rule below: the dashboard has no
+   content after its Live Board pagination. */
+@media (min-width: 1024px) {
+  .page.dashboard-page { padding-bottom: 0; }
+}
+
 /* ---------- Every button/link fills its whole clickable area, not just the text ---------- */
 button, .btn, .link, .tabbar a, .tabbar button, .sidebar a, .sidebar button { cursor: pointer; }
 .btn, .tabbar a, .tabbar button, .row-card button.link { min-height: 44px; }   /* comfortable tap target */
@@ -493,6 +499,7 @@ button, .btn, .link, .tabbar a, .tabbar button, .sidebar a, .sidebar button { cu
   .sidebar { display: flex; }
   main { flex: 1; min-width: 0; }
   .page { max-width: 760px; margin: 0 auto; padding: 32px 40px; }
+  .page.dashboard-page { padding-bottom: 0; }
   .page.wide { max-width: 1200px; }
 
   .home-grid { display: grid; grid-template-columns: 1.3fr 1fr; gap: 22px; align-items: start; }
