@@ -25,6 +25,7 @@ export default function StaffManagement() {
   const [importOpen, setImportOpen] = useState(false);
   const [creating, setCreating] = useState(false);
   const [editing, setEditing] = useState<Staff | null>(null);
+  const [exportOpen, setExportOpen] = useState(false); const [exportFormat, setExportFormat] = useState<"xlsx" | "pdf">("xlsx");
 
   const { data: staff = [] } = useQuery({
     queryKey: ["staff", q, campusFilter, departmentFilter, statusFilter, sort, direction, page],
@@ -62,12 +63,20 @@ export default function StaffManagement() {
       api.post(`/admin/staff/${id}/${active ? "deactivate" : "activate"}/`),
     onSuccess: () => qc.invalidateQueries({ queryKey: ["staff"] }),
   });
+  const exportStaff = async (outputFormat: "xlsx" | "pdf") => {
+    try {
+      const response = await api.get("/admin/staff/export/", { params: { q, campus: campusFilter, department: departmentFilter, status: statusFilter, output_format: outputFormat }, responseType: "blob" });
+      const url = URL.createObjectURL(response.data); const link = document.createElement("a");
+      link.href = url; link.download = `staff-directory.${outputFormat}`; link.click(); URL.revokeObjectURL(url);
+    } catch (error) { window.alert(errorOf(error).message); }
+  };
 
   return (
     <div className="page wide admin-page staff-management-page">
       <h2>Staff management</h2>
       <div className="staff-toolbar">
         <input className="staff-search" placeholder="Search name, IPPIS or email…" value={q} onChange={(e) => { setQ(e.target.value); setPage(1); }} />
+        <button className="btn" onClick={() => setExportOpen(true)}>Export</button>
         {me?.can_manage_staff && <button className="btn" onClick={() => setImportOpen(true)}>Bulk import</button>}
         {me?.can_manage_staff && <button className="btn primary" onClick={() => setCreating(true)}>+ Add staff</button>}
       </div>
@@ -121,6 +130,7 @@ export default function StaffManagement() {
       {creating && <NewStaffModal onClose={() => { setCreating(false); qc.invalidateQueries({ queryKey: ["staff"] }); }} />}
       {editing && <EditStaffModal staff={editing} onClose={() => setEditing(null)}
                     onSaved={() => { setEditing(null); qc.invalidateQueries({ queryKey: ["staff"] }); }} />}
+      {exportOpen && <div className="sheet-backdrop"><div className="sheet staff-export-sheet" role="dialog" aria-modal="true" aria-labelledby="staff-export-title"><h3 id="staff-export-title">Export staff directory</h3><label htmlFor="staff-export-format">File format</label><select id="staff-export-format" value={exportFormat} onChange={(e) => setExportFormat(e.target.value as "xlsx" | "pdf")}><option value="xlsx">Excel (.xlsx)</option><option value="pdf">PDF (.pdf)</option></select><div className="staff-export-actions"><button className="btn" onClick={() => setExportOpen(false)}>Cancel</button><button className="btn primary" onClick={() => { setExportOpen(false); exportStaff(exportFormat); }}>Export</button></div></div></div>}
     </div>
   );
 }

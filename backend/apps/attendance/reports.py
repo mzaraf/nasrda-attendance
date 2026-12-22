@@ -132,6 +132,26 @@ def monthly_summary_rows(year, month, department=None, campus=None, campus_name=
 REPORT_BUILDERS = {"daily": daily_attendance_rows}
 
 
+def staff_directory_rows(staff, campus_name=None, department_name=None, compact=False):
+    """Return a staff-directory export without exposing authentication data."""
+    if compact:
+        rows = [["S/N", "IPPIS", "Name", "Department", "Designation", "Campus", "Email"]]
+        for serial, user in enumerate(staff, start=1):
+            rows.append([serial, user.ippis_number, user.get_full_name(),
+                         user.department.name if user.department_id else "—", user.designation or "—",
+                         user.primary_campus.name if user.primary_campus_id else "—", user.email or "—"])
+    else:
+        rows = [["S/N", "IPPIS", "First name", "Middle name", "Last name", "Email", "Phone",
+                 "File number", "Department", "Designation", "Grade level", "Campus", "Roles"]]
+        for serial, user in enumerate(staff, start=1):
+            rows.append([serial, user.ippis_number, user.first_name, user.middle_name, user.last_name,
+                         user.email or "—", user.phone or "—", user.file_number or "—",
+                         user.department.name if user.department_id else "—", user.designation or "—",
+                         user.grade_level or "—", user.primary_campus.name if user.primary_campus_id else "—",
+                         ", ".join(group.name for group in user.groups.all()) or "—"])
+    return rows, f"Staff Directory — {_scope_heading(campus_name, department_name)}"
+
+
 def to_csv(rows):
     buf = io.StringIO()
     csv.writer(buf).writerows(rows)

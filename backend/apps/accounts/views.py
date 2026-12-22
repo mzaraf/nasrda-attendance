@@ -11,6 +11,7 @@ from django.core.validators import validate_email
 from django.db import transaction
 from django.db.models import BigIntegerField, Case, F, Q, Value, When
 from django.db.models.functions import Cast
+from django.http import HttpResponse
 from django.utils import timezone
 from rest_framework import viewsets
 from rest_framework.permissions import SAFE_METHODS
@@ -25,8 +26,32 @@ from apps.core.errors import DomainError
 from apps.core.emailing import INITIAL_STAFF_PASSWORD, send_credentials, send_credentials_batch_async, send_email
 from .scope import HasAnyPerm, scoped_staff
 from .serializers import PermissionSerializer, RoleSerializer, StaffSerializer
+from apps.attendance import reports as attendance_reports
 
 User = get_user_model()
+
+
+def filtered_staff_queryset(request):
+    """The staff directory/export scope and filters must always match exactly."""
+    qs = User.objects.all()
+    if not request.user.has_perm("accounts.staff_manage"):
+        qs = scoped_staff(request.user)
+    qs = qs.select_related("department", "primary_campus").prefetch_related("groups")
+    if q := request.query_params.get("q"):
+        qs = qs.filter(Q(ippis_number__icontains=q) | Q(first_name__icontains=q)
+                       | Q(last_name__icontains=q) | Q(email__icontains=q))
+    for param, field in (("campus", "primary_campus_id"), ("department", "department_id")):
+        value = request.query_params.get(param)
+        if value == "unassigned":
+            qs = qs.filter(**{f"{field}__isnull": True})
+        elif value:
+            try:
+                qs = qs.filter(**{field: int(value)})
+            except (TypeError, ValueError):
+                return qs.none()
+    if (status := request.query_params.get("status")) in {"active", "inactive"}:
+        qs = qs.filter(is_active=status == "active")
+    return qs
 
 
 class StaffViewSet(viewsets.ModelViewSet):
@@ -36,25 +61,9 @@ class StaffViewSet(viewsets.ModelViewSet):
     required_perms = ["accounts.staff_manage"]
 
     def get_queryset(self):
-        qs = super().get_queryset()
+        qs = filtered_staff_queryset(self.request)
         # Directors can browse only active colleagues in their department. Staff managers
         # retain access to the complete staff directory and can make changes.
-        if self.request.method in SAFE_METHODS and not self.request.user.has_perm("accounts.staff_manage"):
-            qs = scoped_staff(self.request.user)
-        if q := self.request.query_params.get("q"):
-            qs = qs.filter(Q(ippis_number__icontains=q) | Q(first_name__icontains=q)
-                          | Q(last_name__icontains=q) | Q(email__icontains=q))
-        for param, field in (("campus", "primary_campus_id"), ("department", "department_id")):
-            value = self.request.query_params.get(param)
-            if value == "unassigned":
-                qs = qs.filter(**{f"{field}__isnull": True})
-            elif value:
-                try:
-                    qs = qs.filter(**{field: int(value)})
-                except (TypeError, ValueError):
-                    qs = qs.none()
-        if (status := self.request.query_params.get("status")) in {"active", "inactive"}:
-            qs = qs.filter(is_active=status == "active")
         # Keep ordering explicit and allow only known fields, rather than
         # exposing Django's ordering syntax directly through the API.
         sort_fields = {
@@ -146,6 +155,35 @@ class StaffViewSet(viewsets.ModelViewSet):
         log(request, request.user, "staff.devices_reset",
             f"{u.ippis_number}: reset {n} device(s) and removed face verification")
         return Response({"revoked": n, "face_removed": True})
+
+
+class StaffExport(APIView):
+    """Download every matching directory result; directors remain department-scoped."""
+    permission_classes = [IsAuthenticated, HasAnyPerm]
+    required_perms = ["accounts.staff_manage", "accounts.attendance_view_all", "accounts.attendance_view_scope"]
+
+    def get(self, request):
+        output_format = request.query_params.get("output_format", "xlsx")
+        if output_format not in {"xlsx", "pdf"}:
+            raise DomainError("UNKNOWN_FORMAT", "Choose Excel or PDF for the staff export.")
+        staff = filtered_staff_queryset(request).order_by("first_name", "last_name", "ippis_number")
+        campus = request.query_params.get("campus")
+        department = request.query_params.get("department")
+        # The query scope cannot be expanded by a director because filtered_staff_queryset
+        # already limits their rows to their own department.
+        from apps.org.models import Campus, Department
+        campus_name = Campus.objects.filter(pk=campus).values_list("name", flat=True).first() if campus and campus != "unassigned" else None
+        department_name = Department.objects.filter(pk=department).values_list("name", flat=True).first() if department and department != "unassigned" else None
+        if not request.user.has_perm("accounts.staff_manage") and request.user.department_id:
+            department_name = request.user.department.name
+        rows, title = attendance_reports.staff_directory_rows(staff, campus_name, department_name, compact=output_format == "pdf")
+        body = attendance_reports.to_xlsx(rows, title) if output_format == "xlsx" else attendance_reports.to_pdf(rows, title, request.user.get_full_name())
+        filename = f"staff-directory-{timezone.localdate():%Y-%m-%d}.{output_format}"
+        content_type = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" if output_format == "xlsx" else "application/pdf"
+        log(request, request.user, "staff.exported", f"{output_format}; {staff.count()} staff")
+        response = HttpResponse(body, content_type=content_type)
+        response["Content-Disposition"] = f'attachment; filename="{filename}"'
+        return response
 
 class RoleViewSet(viewsets.ModelViewSet):
     """Custom Django groups used as staff roles."""

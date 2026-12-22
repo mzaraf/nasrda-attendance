@@ -13,10 +13,12 @@ const today = new Intl.DateTimeFormat("en-NG", { weekday: "long", day: "numeric"
 
 export default function AdminDashboard() {
   const [livePage, setLivePage] = useState(1);
+  const [query, setQuery] = useState(""); const [campus, setCampus] = useState(""); const [department, setDepartment] = useState("");
   const stats = useQuery({ queryKey: ["dash"], queryFn: () => api.get("/admin/dashboard/").then((r) => r.data), refetchInterval: 15_000 });
+  const filters = useQuery({ queryKey: ["live-filters"], queryFn: () => api.get("/admin/attendance/filters/").then((r) => r.data as { campuses: { id: number; name: string }[]; departments: { id: number; name: string }[] }) });
   const live = useQuery({
-    queryKey: ["live", livePage],
-    queryFn: () => api.get("/admin/attendance/", { params: { page: livePage } }).then((r) => r.data as { count: number; page: number; page_size: number; results: any[] }),
+    queryKey: ["live", livePage, query, campus, department],
+    queryFn: () => api.get("/admin/attendance/", { params: { page: livePage, q: query, campus, department } }).then((r) => r.data as { count: number; page: number; page_size: number; results: any[] }),
     refetchInterval: 15_000,
   });
   const totalLivePages = Math.max(1, Math.ceil((live.data?.count ?? 0) / (live.data?.page_size ?? 50)));
@@ -43,6 +45,12 @@ export default function AdminDashboard() {
         <div className="dashboard-live-heading">
           <div><h3>Live board</h3><p>Attendance recorded today across your permitted staff.</p></div>
           <span className="dashboard-record-count">{live.data?.count ?? 0} records</span>
+        </div>
+        <div className="dashboard-live-filters" aria-label="Filter live attendance">
+          <input value={query} placeholder="Search staff name or IPPIS…" onChange={(e) => { setQuery(e.target.value); setLivePage(1); }} />
+          <select value={campus} onChange={(e) => { setCampus(e.target.value); setLivePage(1); }}><option value="">All campuses</option>{filters.data?.campuses.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}</select>
+          <select value={department} onChange={(e) => { setDepartment(e.target.value); setLivePage(1); }}><option value="">All departments</option>{filters.data?.departments.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}</select>
+          {(query || campus || department) && <button className="link" onClick={() => { setQuery(""); setCampus(""); setDepartment(""); setLivePage(1); }}>Clear</button>}
         </div>
         <div className="table-wrap dashboard-table-wrap">
           <table>

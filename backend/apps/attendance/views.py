@@ -950,6 +950,11 @@ class AdminLive(APIView):
               .select_related("user", "user__department", "campus").order_by("-check_in_at"))
         if dept := request.query_params.get("department"):
             qs = qs.filter(user__department_id=dept)
+        if campus := request.query_params.get("campus"):
+            qs = qs.filter(campus_id=campus)
+        if query := request.query_params.get("q"):
+            qs = qs.filter(Q(user__ippis_number__icontains=query) | Q(user__first_name__icontains=query) |
+                           Q(user__last_name__icontains=query))
         if st := request.query_params.get("status"):
             qs = qs.filter(check_in_status=st)
         try:
@@ -966,6 +971,22 @@ class AdminLive(APIView):
             "status": r.check_in_status, "campus": r.campus.name,
             "review": r.review_status,
         } for r in records]})
+
+
+class AdminLiveFilters(APIView):
+    """Filter choices restricted to the same staff scope as the live board."""
+    permission_classes = [IsAuthenticated, HasAnyPerm]
+    required_perms = ["accounts.attendance_view_all", "accounts.attendance_view_scope"]
+
+    def get(self, request):
+        staff = attendance_staff(request.user)
+        departments = Department.objects.filter(pk__in=staff.exclude(department_id=None).values("department_id")).order_by("name")
+        if request.user.has_perm("accounts.attendance_view_all"):
+            campuses = Campus.objects.filter(is_active=True).order_by("name")
+        else:
+            campuses = Campus.objects.filter(pk__in=staff.exclude(primary_campus_id=None).values("primary_campus_id"), is_active=True).order_by("name")
+        return Response({"campuses": [{"id": item.pk, "name": item.name} for item in campuses],
+                         "departments": [{"id": item.pk, "name": item.name} for item in departments]})
 
 
 class CampusViewSet(viewsets.ModelViewSet):

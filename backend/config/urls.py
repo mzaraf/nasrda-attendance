@@ -62,6 +62,7 @@ api = [
 
     path("admin/dashboard/", v.AdminDashboard.as_view()),
     path("admin/attendance/", v.AdminLive.as_view()),
+    path("admin/attendance/filters/", v.AdminLiveFilters.as_view()),
     path("admin/settings/", core_views.SystemSettingsView.as_view()),
     path("admin/corrections/", v.CorrectionQueue.as_view()),
     path("admin/corrections/<int:pk>/decide/", v.CorrectionDecide.as_view()),
@@ -79,6 +80,7 @@ api = [
 
     path("admin/staff/import/preview/", av.StaffImportPreview.as_view()),
     path("admin/staff/import/commit/", av.StaffImportCommit.as_view()),
+    path("admin/staff/export/", av.StaffExport.as_view()),
     path("admin/permissions/", av.PermissionList.as_view()),
     path("admin/kiosks/", v.KioskAdminList.as_view()),
     path("admin/kiosks/<int:pk>/", v.KioskAdminDetail.as_view()),
