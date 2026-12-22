@@ -62,7 +62,9 @@ def _verify_location(request, user, data, action):
         raise DomainError("OUTSIDE_GEOFENCE", f"You must be inside your {required_location} to record attendance.", 403)
 
     flags = []
-    if acc < 1:
+    # Values below 0.3m are unusually precise for ordinary consumer GPS and are
+    # retained as an audit signal; normal high-quality fixes are not flagged.
+    if acc < 0.3:
         flags.append("suspiciously_perfect_accuracy")
     prev = (AttendanceLocation.objects.filter(record__user=user).order_by("-recorded_at").first())
     if prev:

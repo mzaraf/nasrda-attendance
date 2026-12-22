@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState } from "react";
 import { api, errorOf } from "../api";
 import { deviceLabel, deviceToken } from "../lib/device";
+import type { Fix } from "../lib/geo";
 
-type Props = { mode: "enrol" | "verify"; action?: "check-in" | "check-out"; onComplete: (verificationId?: string) => void | Promise<void>; onClose: () => void };
+type Props = { mode: "enrol" | "verify"; action?: "check-in" | "check-out"; onComplete: (verificationId?: string, location?: Fix) => void | Promise<void>; onClose: () => void };
 const ENROL_STEPS = ["Look straight at the camera"];
 type FaceBox = { boundingBox: { width: number; height: number } };
 type BrowserFaceDetector = { detect: (source: HTMLVideoElement) => Promise<FaceBox[]> };
@@ -34,8 +35,9 @@ export default function FaceCapture({ mode, action, onComplete, onClose }: Props
   const [challengeId, setChallengeId] = useState(""); const [images, setImages] = useState<string[]>([]);
   const [error, setError] = useState(""); const [busy, setBusy] = useState(true);
   const [guidance, setGuidance] = useState("Preparing camera…");
+  const [location, setLocation] = useState<Fix | null>(null); const [locationMessage, setLocationMessage] = useState("Finding GPS accuracy…");
   const close = () => { stream.current?.getTracks().forEach((track) => track.stop()); onClose(); };
-  useEffect(() => { let mounted = true; let guidanceTimer: number | undefined;
+  useEffect(() => { let mounted = true; let guidanceTimer: number | undefined; let locationWatch: number | undefined;
     (async () => { try {
       if (!window.isSecureContext) {
         throw new Error("Face verification requires a secure HTTPS connection. Open the official attendance website using https:// and try again.");
@@ -46,6 +48,13 @@ export default function FaceCapture({ mode, action, onComplete, onClose }: Props
       const camera = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: "user" }, width: { ideal: 540 }, height: { ideal: 540 } }, audio: false });
       if (!mounted) { camera.getTracks().forEach((track) => track.stop()); return; }
       stream.current = camera; if (video.current) { video.current.srcObject = camera; await video.current.play(); }
+      if (mode === "verify" && navigator.geolocation) {
+        locationWatch = navigator.geolocation.watchPosition(
+          (position) => { if (!mounted) return; const fix = { latitude: position.coords.latitude, longitude: position.coords.longitude, accuracy: position.coords.accuracy }; setLocation(fix); setLocationMessage(`${Math.round(fix.accuracy)} m accuracy`); },
+          () => { if (mounted) setLocationMessage("GPS accuracy unavailable"); },
+          { enableHighAccuracy: true, maximumAge: 0, timeout: 15000 },
+        );
+      } else if (mode === "verify") setLocationMessage("GPS is unavailable on this device");
       const Detector = (window as unknown as { FaceDetector?: BrowserFaceDetectorConstructor }).FaceDetector;
       const detector = Detector ? new Detector() : undefined;
       const inspectFrame = async () => {
@@ -79,23 +88,26 @@ export default function FaceCapture({ mode, action, onComplete, onClose }: Props
       setError(cameraDenied ? "Camera permission is required for face verification. Allow camera access in your browser settings, then try again." : cameraUnavailable ? "No usable front camera was found. Check that your camera is available and not being used by another app." : errorOf(e).message);
     }
     finally { if (mounted) setBusy(false); } })();
-    return () => { mounted = false; if (guidanceTimer) window.clearInterval(guidanceTimer); stream.current?.getTracks().forEach((track) => track.stop()); };
+    return () => { mounted = false; if (guidanceTimer) window.clearInterval(guidanceTimer); if (locationWatch !== undefined) navigator.geolocation?.clearWatch(locationWatch); stream.current?.getTracks().forEach((track) => track.stop()); };
   }, [action, mode]);
   const capture = async () => {
     if (!video.current || !video.current.videoWidth) return setError("Camera is still starting. Please wait.");
-    const maxDimension = 400;
+    // Keep all facial detail the server can use (its inference cap is 480px).
+    // The previous 400px / 0.76 JPEG capture could blur facial features on
+    // backlit phone cameras even where the live preview looked clear.
+    const maxDimension = 480;
     const scale = Math.min(1, maxDimension / Math.max(video.current.videoWidth, video.current.videoHeight));
     const canvas = document.createElement("canvas");
     canvas.width = Math.max(1, Math.round(video.current.videoWidth * scale));
     canvas.height = Math.max(1, Math.round(video.current.videoHeight * scale));
     canvas.getContext("2d")?.drawImage(video.current, 0, 0, canvas.width, canvas.height);
     brightenDarkCapture(canvas);
-    const next = [...images, canvas.toDataURL("image/jpeg", 0.76)]; setImages(next); setError("");
+    const next = [...images, canvas.toDataURL("image/jpeg", 0.88)]; setImages(next); setError("");
     if (next.length < 1) return;
     setBusy(true);
     try {
       if (mode === "enrol") await api.post("/staff/face/enroll/", { images: next, device_token: deviceToken(), label: deviceLabel() });
-      else { const { data } = await api.post("/attendance/face/verify/", { challenge_id: challengeId, images: next }); close(); onComplete(data.verification_id); return; }
+      else { const { data } = await api.post("/attendance/face/verify/", { challenge_id: challengeId, images: next }); close(); onComplete(data.verification_id, location ?? undefined); return; }
       close(); await onComplete();
     } catch (e) { setImages([]); setError(errorOf(e).message); }
     finally { setBusy(false); }
@@ -108,6 +120,7 @@ export default function FaceCapture({ mode, action, onComplete, onClose }: Props
     <p className="muted">{mode === "enrol" ? "Your camera capture is used only to create an encrypted facial template. Photos are not retained." : "Look straight at the camera. Do not use a photograph, video, or another screen."}</p>
     <div className="face-preview"><video ref={video} muted playsInline /></div>
     <p className="face-step"><b>Live camera check:</b> {step}</p>
+    {mode === "verify" && <p className={`face-gps ${location && location.accuracy <= 20 ? "good" : ""}`}><span aria-hidden="true"></span><b>GPS accuracy:</b> {locationMessage}</p>}
     {error && <div className="alert error">{error}</div>}
     <div className="row"><button className="btn" disabled={busy} onClick={close}>Cancel</button><button className="btn primary" disabled={busy || !steps.length} onClick={capture}>{busy ? "Preparing…" : "Capture and verify"}</button></div>
   </div></div>;

@@ -5,6 +5,7 @@ import { api, errorOf } from "../api";
 import type { ApiError } from "../api";
 import { useAuth } from "../auth";
 import { getPosition } from "../lib/geo";
+import type { Fix } from "../lib/geo";
 import { useOnline } from "../lib/useOnline";
 import ActivitySheet from "../components/ActivitySheet";
 import FaceCapture from "../components/FaceCapture";
@@ -34,12 +35,12 @@ export default function Home() {
   const greeting = hour < 12 ? "Good morning" : hour < 17 ? "Good afternoon" : "Good evening";
   const dateStr = new Intl.DateTimeFormat("en-NG", { dateStyle: "full", timeZone: "Africa/Lagos" }).format(new Date());
 
-  async function attend(kind: "check-in" | "check-out", faceVerificationId?: string) {
+  async function attend(kind: "check-in" | "check-out", faceVerificationId?: string, location?: Fix) {
     setErr(null); setSuccess("");
     try {
       if (!online) throw { code: "OFFLINE", message: "Internet connection is required to verify and record attendance." };
       setBusy("Getting your location…");
-      const fix = await getPosition();
+      const fix = location ?? await getPosition();
       setBusy("Recording attendance…");
       await api.post(`/attendance/${kind}/`, { ...fix, face_verification_id: faceVerificationId, device_token: deviceToken() });
       setSuccess(kind === "check-in" ? "CHECK-IN SUCCESSFUL" : "CHECK-OUT SUCCESSFUL");
@@ -121,14 +122,8 @@ export default function Home() {
         </section>
       </div>
 
-      {sheet && (
-        <ActivitySheet
-          busy={!!busy} error={err?.message}
-          onClose={() => setSheet(false)}
-          onSubmit={() => { setSheet(false); setFaceAction("check-out"); }}
-        />
-      )}
-      {faceAction && <FaceCapture mode="verify" action={faceAction} onClose={() => setFaceAction(null)} onComplete={(verificationId) => { setFaceAction(null); void attend(faceAction, verificationId); }} />}
+      {sheet && <ActivitySheet busy={!!busy} error={err?.message} onClose={() => setSheet(false)} onSubmit={() => { setSheet(false); setFaceAction("check-out"); }} />}
+      {faceAction && <FaceCapture mode="verify" action={faceAction} onClose={() => setFaceAction(null)} onComplete={(verificationId, location) => { setFaceAction(null); void attend(faceAction, verificationId, location); }} />}
     </div>
   );
 }

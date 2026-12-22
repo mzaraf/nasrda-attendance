@@ -96,6 +96,8 @@ input:-webkit-autofill { -webkit-text-fill-color: var(--text) !important;
 .bigbtn:disabled { background: #98a4b3; color: #f7f9fb; opacity: 1; }
 .bigbtn:active { transform: scale(.97); }
 .done { font-weight: 600; color: var(--green); }
+.gps-accuracy { display: inline-flex; align-items: center; justify-content: center; flex-wrap: wrap; gap: 6px; max-width: 310px; margin: 0 auto 12px; padding: 7px 10px; border-radius: 999px; color: #63738a; background: #edf1f6; font-size: 12px; font-weight: 700; }.gps-accuracy > span { width: 7px; height: 7px; border-radius: 50%; background: #9aa9ba; }.gps-accuracy.good { color: #087543; background: #e0f7ea; }.gps-accuracy.good > span { background: #18a765; }.gps-accuracy.poor { color: #9b6205; background: #fff1cc; }.gps-accuracy.poor > span { background: #dc9309; }.gps-accuracy button { padding: 0; border: 0; color: inherit; background: transparent; font: inherit; font-size: 12px; font-weight: 800; text-decoration: underline; }
+.face-gps { display: inline-flex; align-items: center; justify-content: center; gap: 6px; width: 100%; margin: 9px 0 0; padding: 9px 11px; border-radius: 10px; color: #9b6205; background: #fff1cc; font-size: 13px; }.face-gps > span { width: 8px; height: 8px; border-radius: 50%; background: #dc9309; }.face-gps.good { color: #087543; background: #e0f7ea; }.face-gps.good > span { background: #18a765; }
 
 .pill { display: inline-block; padding: 4px 10px; border-radius: 99px; font-size: 12px; font-weight: 700;
         background: #e7edf4; color: var(--navy); margin-top: 6px; }

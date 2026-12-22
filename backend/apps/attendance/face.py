@@ -10,12 +10,15 @@ import io
 import json
 import math
 import os
+import logging
 from functools import lru_cache
 from typing import Iterable
 
 from django.conf import settings
 
 from apps.core.errors import DomainError
+
+logger = logging.getLogger(__name__)
 
 
 MAX_IMAGE_BYTES = 3 * 1024 * 1024
@@ -92,7 +95,18 @@ def _enhance_lighting(image):
     luma = (0.2126 * normalised[..., 0]) + (0.7152 * normalised[..., 1]) + (0.0722 * normalised[..., 2])
     brightness, contrast = float(luma.mean()), float(luma.std())
     if brightness >= 0.40 and contrast >= 0.12:
-        return image
+        # A bright wall/window can make the overall frame look well exposed
+        # while leaving the face comparatively flat. Gentle local contrast
+        # enhancement makes those details available to the detector without
+        # changing the underlying identity features.
+        try:
+            import cv2
+            lab = cv2.cvtColor(source, cv2.COLOR_RGB2LAB)
+            light, a, b = cv2.split(lab)
+            light = cv2.createCLAHE(clipLimit=1.4, tileGridSize=(8, 8)).apply(light)
+            return cv2.cvtColor(cv2.merge((light, a, b)), cv2.COLOR_LAB2RGB)
+        except Exception:
+            return image
     if brightness < 0.40:
         gamma = max(0.58, min(0.90, math.log(0.55) / math.log(max(brightness, 0.08))))
         normalised = np.power(normalised, gamma)
@@ -149,8 +163,17 @@ def _embedding(image) -> list[float]:
         return [float(value) for value in result[0]["embedding"]]
     except DomainError:
         raise
-    except Exception:
-        raise DomainError("FACE_CAPTURE_INVALID", "We could not verify your face. Use good lighting and keep your face fully visible.", 422)
+    except Exception as error:
+        # Keep the technical detail in the protected server log, but give staff
+        # an instruction that matches the actual failure instead of blaming
+        # lighting for every detector/model error.
+        logger.warning("Face extraction failed using %s: %s", os.environ.get("FACE_DETECTOR_BACKEND", "opencv"), error, exc_info=True)
+        detail = str(error).lower()
+        if any(phrase in detail for phrase in ("face could not be detected", "face could not be found", "no face")):
+            raise DomainError("FACE_NOT_DETECTED", "We could not detect one clear face. Centre your face, keep it fully in frame, and avoid a bright window or wall directly behind you.", 422)
+        if "spoof" in detail or "real" in detail:
+            raise DomainError("LIVENESS_FAILED", "We could not confirm a live face. Look directly at the camera and remove anything blocking your face.", 403)
+        raise DomainError("FACE_CAPTURE_INVALID", "Your camera image could not be processed. Keep your face centred, wait one second for the camera to focus, then try again.", 422)
 
 
 def _distance(a: Iterable[float], b: Iterable[float]) -> float:
