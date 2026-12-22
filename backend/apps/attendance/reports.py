@@ -129,6 +129,57 @@ def monthly_summary_rows(year, month, department=None, campus=None, campus_name=
     return rows, f"Monthly Attendance Summary — {period} — {_scope_heading(campus_name, department_name)}"
 
 
+def yearly_summary_rows(year, department=None, campus=None, campus_name=None, department_name=None):
+    """One attendance summary per staff member for a full calendar year."""
+    staff = User.objects.filter(is_active=True).exclude(groups__name__icontains="director").distinct().select_related("department")
+    if department:
+        staff = staff.filter(department_id=department)
+    if campus:
+        staff = staff.filter(primary_campus_id=campus)
+    staff_by_id = {user.id: user for user in staff}
+    current_day = timezone.localdate()
+    if year > current_day.year:
+        last_day = calendar_date(year, 1, 1) - timedelta(days=1)
+    elif year == current_day.year:
+        last_day = current_day
+    else:
+        last_day = calendar_date(year, 12, 31)
+    first_day = calendar_date(year, 1, 1)
+    working_dates = []
+    day = first_day
+    while day <= last_day:
+        if absence.is_working_day(day):
+            working_dates.append(day)
+        day += timedelta(days=1)
+    records = AttendanceRecord.objects.filter(user_id__in=staff_by_id, date__year=year)
+    by_user = {user_id: {"present_dates": set(), "early_closures": 0} for user_id in staff_by_id}
+    for record in records:
+        if record.date in working_dates:
+            by_user[record.user_id]["present_dates"].add(record.date)
+        if record.check_out_status == "early_closure":
+            by_user[record.user_id]["early_closures"] += 1
+    leave_by_date = {day: absence.on_approved_leave(day) for day in working_dates}
+    duty_by_date = {day: absence.on_official_duty(day) for day in working_dates}
+    recurring_by_date = {day: absence.on_recurring_leave(day) for day in working_dates}
+    today_pending = year == current_day.year and current_day in working_dates and rules.checkin_is_open(timezone.localtime())
+    rows = [["S/N", "IPPIS", "Name", "Department", "Days present", "Days absent", "Official duty / leave", "Early closure", "Attendance percentage"]]
+    for serial, (user_id, user) in enumerate(staff_by_id.items(), start=1):
+        values = by_user[user_id]
+        present = len(values["present_dates"])
+        excused = sum(
+            user_id in (leave_by_date[day] | duty_by_date[day] | recurring_by_date[day]) and day not in values["present_dates"]
+            for day in working_dates
+        )
+        eligible = max(len(working_dates) - excused, 0)
+        if today_pending and current_day not in values["present_dates"] and user_id not in (leave_by_date[current_day] | duty_by_date[current_day] | recurring_by_date[current_day]):
+            eligible = max(eligible - 1, 0)
+        absent = max(eligible - present, 0)
+        percentage = f"{(present / eligible * 100):.1f}%" if eligible else "—"
+        rows.append([serial, user.ippis_number, user.get_full_name(), user.department.name if user.department_id else "",
+                     present, absent, excused, values["early_closures"], percentage])
+    return rows, f"Yearly Attendance Summary — {year} — {_scope_heading(campus_name, department_name)}"
+
+
 REPORT_BUILDERS = {"daily": daily_attendance_rows}
 
 

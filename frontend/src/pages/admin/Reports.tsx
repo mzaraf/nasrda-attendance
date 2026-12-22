@@ -21,18 +21,18 @@ export default function Reports() {
   const selectedDepartment = restricted ? String(departments[0]?.id ?? "") : department;
 
   const download = async () => {
-    const params = new URLSearchParams({ report, output_format: format, ...(report === "monthly" ? { month: date.slice(0, 7) } : { date }), ...(selectedCampus ? { campus: selectedCampus } : {}), ...(selectedDepartment ? { department: selectedDepartment } : {}) });
+    const params = new URLSearchParams({ report, output_format: format, ...(report === "monthly" ? { month: date.slice(0, 7) } : report === "yearly" ? { year: date.slice(0, 4) } : { date }), ...(selectedCampus ? { campus: selectedCampus } : {}), ...(selectedDepartment ? { department: selectedDepartment } : {}) });
     setBusy(true); setError("");
     try {
       const response = await api.get(`/reports/export/?${params.toString()}`, { responseType: "blob" });
       const url = URL.createObjectURL(response.data);
       const link = document.createElement("a");
       link.href = url;
-      const selected = new Date(`${report === "monthly" ? date.slice(0, 7) + "-01" : date}T00:00:00`);
-      const period = report === "monthly"
+      const selected = new Date(`${report === "monthly" ? date.slice(0, 7) + "-01" : report === "yearly" ? date.slice(0, 4) + "-01-01" : date}T00:00:00`);
+      const period = report === "yearly" ? date.slice(0, 4) : report === "monthly"
         ? new Intl.DateTimeFormat("en-NG", { month: "short", year: "numeric" }).format(selected).replace(/\s+/g, "-")
         : new Intl.DateTimeFormat("en-NG", { day: "2-digit", month: "short", year: "numeric" }).format(selected).replace(/\s+/g, "-");
-      const reportName = report === "monthly" ? "monthly-attendance-summary" : "daily-attendance";
+      const reportName = report === "yearly" ? "yearly-attendance-summary" : report === "monthly" ? "monthly-attendance-summary" : "daily-attendance";
       const campusName = campuses.find((item) => item.id === Number(selectedCampus))?.name ?? "All-Campuses";
       const departmentName = departments.find((item) => item.id === Number(selectedDepartment))?.name ?? "All-Departments";
       const safe = (value: string) => value.replace(/[^a-z0-9]+/gi, "-").replace(/^-|-$/g, "");
@@ -60,9 +60,10 @@ export default function Reports() {
         <select value={report} onChange={(e) => setReport(e.target.value)}>
           <option value="daily">Daily attendance</option>
           <option value="monthly">Monthly summary</option>
+          <option value="yearly">Yearly summary</option>
         </select>
-        <label>{report === "monthly" ? "Month" : "Date"}</label>
-        <input type={report === "monthly" ? "month" : "date"} value={report === "monthly" ? date.slice(0, 7) : date} onChange={(e) => setDate(report === "monthly" ? `${e.target.value}-01` : e.target.value)} />
+        <label>{report === "yearly" ? "Year" : report === "monthly" ? "Month" : "Date"}</label>
+        <input type={report === "yearly" ? "number" : report === "monthly" ? "month" : "date"} min={report === "yearly" ? "2000" : undefined} max={report === "yearly" ? String(new Date().getFullYear()) : undefined} value={report === "yearly" ? date.slice(0, 4) : report === "monthly" ? date.slice(0, 7) : date} onChange={(e) => setDate(report === "yearly" ? `${e.target.value}-01-01` : report === "monthly" ? `${e.target.value}-01` : e.target.value)} />
         <div className="row report-filters">
           <div><label>Campus</label><select value={selectedCampus} disabled={restricted} onChange={(e) => { setCampus(e.target.value); setDepartment(""); }}><option value="">All campuses</option>{campuses.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}</select></div>
           <div><label>Department</label><select value={selectedDepartment} disabled={restricted} onChange={(e) => setDepartment(e.target.value)}><option value="">All departments</option>{availableDepartments.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}</select></div>

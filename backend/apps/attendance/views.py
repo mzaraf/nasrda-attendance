@@ -1673,6 +1673,10 @@ class ReportExport(APIView):
                 int(y), int(m), department, campus, campus_name, department_name,
             )
             filename_period = datetime.strptime(month, "%Y-%m").strftime("%b-%Y")
+        elif report == "yearly":
+            year = int(request.query_params.get("year", timezone.localdate().year))
+            rows, title = rpt.yearly_summary_rows(year, department, campus, campus_name, department_name)
+            filename_period = str(year)
         else:
             date = request.query_params.get("date", str(timezone.localdate()))
             builder = rpt.REPORT_BUILDERS.get(report)
@@ -1688,7 +1692,7 @@ class ReportExport(APIView):
         def filename_part(value):
             import re
             return re.sub(r"[^A-Za-z0-9]+", "-", value).strip("-")
-        report_name = {"monthly": "monthly-attendance-summary", "daily": "daily-attendance"}.get(report, report)
+        report_name = {"monthly": "monthly-attendance-summary", "yearly": "yearly-attendance-summary", "daily": "daily-attendance"}.get(report, report)
         filename = f"{report_name}-{filename_part(campus_name or 'All-Campuses')}-{filename_part(department_name or 'All-Departments')}-{filename_period}.{fmt}"
         resp["Content-Disposition"] = f'attachment; filename="{filename}"'
         return resp
