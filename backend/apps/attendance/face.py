@@ -141,18 +141,72 @@ def warmup() -> None:
         return
 
 
+def _no_face_error(error: Exception) -> bool:
+    """Whether DeepFace rejected an image because it found no usable face."""
+    detail = str(error).casefold()
+    return any(phrase in detail for phrase in (
+        "face could not be detected", "face could not be found", "no face",
+    ))
+
+
+def _face_detectors() -> tuple[str, ...]:
+    """Return the fast detector plus an optional, more tolerant fallback.
+
+    OpenCV is quick enough for normal check-in. RetinaFace is only invoked after
+    OpenCV reports no face, avoiding an unnecessary latency cost for clear
+    captures while rescuing many mobile-camera frames with awkward lighting or
+    framing. Set FACE_FALLBACK_DETECTOR to an empty value to disable it.
+    """
+    primary = os.environ.get("FACE_DETECTOR_BACKEND", "opencv").strip() or "opencv"
+    fallback = os.environ.get("FACE_FALLBACK_DETECTOR", "retinaface").strip()
+    detectors = [primary]
+    if fallback and fallback.casefold() != primary.casefold():
+        detectors.append(fallback)
+    return tuple(detectors)
+
+
 def _embedding(image) -> list[float]:
     DeepFace = _deepface()
-    try:
-        # OpenCV detects a clear, front-facing kiosk/mobile face dramatically
-        # faster than RetinaFace on CPU. Passive anti-spoofing stays enabled by
-        # default and can be deliberately changed only through deployment config.
-        faces = DeepFace.extract_faces(
-            _enhance_lighting(image),
-            detector_backend=os.environ.get("FACE_DETECTOR_BACKEND", "opencv"),
-            enforce_detection=True,
-            anti_spoofing=_env_enabled("FACE_ANTI_SPOOFING"),
+    prepared_image = _enhance_lighting(image)
+    faces = None
+    detector_used = None
+
+    # A false negative from OpenCV is common on mobile frames captured while
+    # autofocus/exposure is settling. Retry just those false negatives with a
+    # more robust detector; never use the fallback to relax multi-face or
+    # liveness protections.
+    for detector in _face_detectors():
+        try:
+            candidate_faces = DeepFace.extract_faces(
+                prepared_image,
+                detector_backend=detector,
+                enforce_detection=True,
+                anti_spoofing=_env_enabled("FACE_ANTI_SPOOFING"),
+            )
+        except Exception as error:
+            if _no_face_error(error):
+                continue
+            logger.exception("Face extraction failed using %s", detector)
+            raise DomainError(
+                "FACE_CAPTURE_INVALID",
+                "Your camera image could not be processed. Keep your face centred, wait one second for the camera to focus, then try again.",
+                422,
+            )
+        faces = candidate_faces
+        detector_used = detector
+        break
+
+    if faces is None:
+        # This is a normal rejected capture, not a server exception. Keep one
+        # concise operational line rather than a Python traceback per attempt.
+        logger.warning("Face not detected by %s", " or ".join(_face_detectors()))
+        raise DomainError(
+            "FACE_NOT_DETECTED",
+            "We could not detect one clear face. Centre your face, keep it fully in frame, and avoid a bright window or wall directly behind you.",
+            422,
         )
+
+    try:
         if len(faces) != 1:
             raise DomainError("FACE_CAPTURE_INVALID", "Show exactly one face clearly to the camera.")
         if _env_enabled("FACE_ANTI_SPOOFING") and not faces[0].get("is_real", False):
@@ -167,9 +221,9 @@ def _embedding(image) -> list[float]:
         # Keep the technical detail in the protected server log, but give staff
         # an instruction that matches the actual failure instead of blaming
         # lighting for every detector/model error.
-        logger.warning("Face extraction failed using %s: %s", os.environ.get("FACE_DETECTOR_BACKEND", "opencv"), error, exc_info=True)
+        logger.exception("Face embedding failed after detection with %s", detector_used)
         detail = str(error).lower()
-        if any(phrase in detail for phrase in ("face could not be detected", "face could not be found", "no face")):
+        if _no_face_error(error):
             raise DomainError("FACE_NOT_DETECTED", "We could not detect one clear face. Centre your face, keep it fully in frame, and avoid a bright window or wall directly behind you.", 422)
         if "spoof" in detail or "real" in detail:
             raise DomainError("LIVENESS_FAILED", "We could not confirm a live face. Look directly at the camera and remove anything blocking your face.", 403)

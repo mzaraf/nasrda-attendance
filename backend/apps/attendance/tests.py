@@ -6,7 +6,7 @@ from rest_framework.test import APIRequestFactory
 
 from .throttling import IppisLoginRateThrottle
 from .views import LoginView
-from .face import _enhance_lighting
+from .face import _enhance_lighting, _face_detectors
 
 
 class IppisLoginRateThrottleTests(SimpleTestCase):
@@ -83,3 +83,13 @@ class FaceLightingEnhancementTests(SimpleTestCase):
 
         capture = np.full((12, 12, 3), 150, dtype=np.uint8)
         self.assertTrue(np.array_equal(_enhance_lighting(capture), capture))
+
+
+class FaceDetectorConfigurationTests(SimpleTestCase):
+    @patch.dict("os.environ", {"FACE_DETECTOR_BACKEND": "opencv", "FACE_FALLBACK_DETECTOR": "retinaface"}, clear=False)
+    def test_fast_detector_uses_retinaface_only_as_fallback(self):
+        self.assertEqual(_face_detectors(), ("opencv", "retinaface"))
+
+    @patch.dict("os.environ", {"FACE_DETECTOR_BACKEND": "retinaface", "FACE_FALLBACK_DETECTOR": "retinaface"}, clear=False)
+    def test_same_detector_is_not_tried_twice(self):
+        self.assertEqual(_face_detectors(), ("retinaface",))
