@@ -542,3 +542,30 @@ button, .btn, .link, .tabbar a, .tabbar button, .sidebar a, .sidebar button { cu
   .gf-map, .gf-empty { flex: 1 1 auto; min-height: 0; height: auto; }
 }
 
+/* The dashboard is read primarily through its live register. On desktop, keep
+   the summary deliberately compact so substantially more staff rows are in
+   view without changing the table's readable desktop type scale. */
+@media (min-width: 1024px) {
+  .page.dashboard-page { padding-top: 14px; }
+  .dashboard-hero { margin-bottom: 10px; padding: 12px 18px; border-radius: 16px; }
+  .dashboard-eyebrow { margin-bottom: 2px; font-size: 9px; }
+  .dashboard-hero h2 { font-size: 22px; }
+  .dashboard-hero > div > p:last-child { margin-top: 2px; font-size: 12px; }
+  .dashboard-refresh { padding: 6px 9px; font-size: 11px; }
+  .dashboard-stats { gap: 8px; margin-bottom: 10px; }
+  .dashboard-stat { min-height: 70px; padding: 8px 12px; }
+  .dashboard-stat small { font-size: 10px; }
+  .dashboard-stat b { margin-top: 4px; font-size: 25px; }
+  .dashboard-stat::after { width: 60px; height: 60px; right: -15px; bottom: -23px; }
+  .dashboard-live-heading { padding: 9px 16px; }
+  .dashboard-live-heading h3 { font-size: 16px; }
+  .dashboard-live-heading p { margin-top: 1px; font-size: 11px; }
+  .dashboard-record-count { padding: 5px 8px; font-size: 10px; }
+  .dashboard-live-filters { gap: 8px; padding: 8px 16px; }
+  .dashboard-live-filters input, .dashboard-live-filters select { height: 42px; min-height: 42px; font-size: 14px; }
+  .dashboard-table-wrap { max-height: calc(100dvh - 180px); }
+  .dashboard-table-wrap th { padding-top: 11px; padding-bottom: 11px; }
+  .dashboard-table-wrap td { padding-top: 11px; padding-bottom: 11px; }
+  .dashboard-pagination { padding: 11px 18px; }
+}
+
