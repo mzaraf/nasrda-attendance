@@ -218,7 +218,7 @@ class LeaveRecord(models.Model):
         TRAVEL = "official_travel"; PERMISSION = "permission"; OTHER = "other"
 
     class Status(models.TextChoices):
-        PENDING = "pending"; APPROVED = "approved"; REJECTED = "rejected"; RECALLED = "recalled"
+        PENDING = "pending"; APPROVED = "approved"; REJECTED = "rejected"; RECALLED = "recalled"; CANCELLED = "cancelled"
     class DirectorReview(models.TextChoices):
         PENDING = "pending"; APPROVED = "approved"; REJECTED = "rejected"
 
@@ -247,7 +247,7 @@ class LeaveRecord(models.Model):
 
 class OfficialDuty(models.Model):
     class Status(models.TextChoices):
-        PENDING = "pending"; APPROVED = "approved"; REJECTED = "rejected"; RECALLED = "recalled"
+        PENDING = "pending"; APPROVED = "approved"; REJECTED = "rejected"; RECALLED = "recalled"; CANCELLED = "cancelled"
     class DirectorReview(models.TextChoices):
         PENDING = "pending"; APPROVED = "approved"; REJECTED = "rejected"
 
@@ -278,6 +278,8 @@ class OfficialDuty(models.Model):
 class RecurringLeaveSchedule(models.Model):
     """Long-running part-time arrangement with selected weekly off days."""
     class Status(models.TextChoices):
+        PENDING = "pending"; APPROVED = "approved"; REJECTED = "rejected"; RECALLED = "recalled"; CANCELLED = "cancelled"
+    class DirectorReview(models.TextChoices):
         PENDING = "pending"; APPROVED = "approved"; REJECTED = "rejected"; RECALLED = "recalled"
     user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="recurring_leave_schedules")
     start_date = models.DateField()
@@ -286,7 +288,7 @@ class RecurringLeaveSchedule(models.Model):
     off_weekdays = models.JSONField(default=list)
     reason = models.TextField()
     status = models.CharField(max_length=10, choices=Status.choices, default=Status.PENDING)
-    director_status = models.CharField(max_length=10, choices=Status.choices, default=Status.PENDING)
+    director_status = models.CharField(max_length=10, choices=DirectorReview.choices, default=DirectorReview.PENDING)
     director_reviewed_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL, related_name="recurring_leave_director_reviews")
     director_reviewed_at = models.DateTimeField(null=True, blank=True)
     director_comment = models.TextField(blank=True)

@@ -75,6 +75,7 @@ api = [
     path("attendance/correction/", v.CorrectionRequest.as_view()),
     path("attendance/correction/mine/", v.MyCorrections.as_view()),
     path("staff/leave/", v.MyLeave.as_view()),
+    path("staff/requests/<str:kind>/<int:pk>/cancel/", v.CancelMyRequest.as_view()),
     path("staff/official-duty/", v.MyOfficialDuty.as_view()),
     path("staff/recurring-leave/", v.MyRecurringLeave.as_view()),
 

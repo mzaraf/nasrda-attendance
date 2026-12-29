@@ -207,6 +207,7 @@ class LeaveSerializer(serializers.ModelSerializer):
         return f"{message}. Comment: {comment}" if comment else message
 
     def get_approval_state(self, obj):
+        if obj.status == "cancelled": return "cancelled"
         if obj.director_status == "rejected" or obj.status == "rejected":
             return "rejected"
         if obj.recall_return_date:
@@ -216,6 +217,7 @@ class LeaveSerializer(serializers.ModelSerializer):
         return "pending"
 
     def get_approval_message(self, obj):
+        if obj.status == "cancelled": return "Cancelled by you"
         if obj.director_status == "rejected":
             return self._with_comment(f"Rejected by {self._name(obj.director_reviewed_by) or 'the department director'}", obj.director_comment)
         if obj.status == "rejected":
@@ -253,6 +255,7 @@ class OfficialDutySerializer(serializers.ModelSerializer):
         return f"{message}. Comment: {comment}" if comment else message
 
     def get_approval_state(self, obj):
+        if obj.status == "cancelled": return "cancelled"
         if obj.director_status == "rejected" or obj.status == "rejected":
             return "rejected"
         if obj.recall_return_date:
@@ -262,6 +265,7 @@ class OfficialDutySerializer(serializers.ModelSerializer):
         return "pending"
 
     def get_approval_message(self, obj):
+        if obj.status == "cancelled": return "Cancelled by you"
         if obj.director_status == "rejected":
             return self._with_comment(f"Rejected by {self._name(obj.director_reviewed_by) or 'the department director'}", obj.director_comment)
         if obj.status == "rejected":
@@ -313,12 +317,14 @@ class RecurringLeaveSerializer(serializers.ModelSerializer):
         return d
 
     def get_approval_state(self, obj):
+        if obj.status == "cancelled": return "cancelled"
         if obj.director_status == "rejected" or obj.status == "rejected": return "rejected"
         if obj.status == "recalled": return "recalled"
         if obj.status == "approved": return "approved"
         return "pending"
 
     def get_approval_message(self, obj):
+        if obj.status == "cancelled": return "Cancelled by you"
         if obj.director_status == "rejected": return self._with_comment(f"Rejected by {self._name(obj.director_reviewed_by) or 'the Director'}", obj.director_comment)
         if obj.status == "rejected": return self._with_comment(f"Rejected by {self._name(obj.approved_by) or 'the Administrator'}", obj.admin_comment)
         if obj.status == "recalled": return f"Recalled by {self._name(obj.recalled_by) or 'the Administrator'}; return to duty from {obj.recall_return_date:%d %b %Y}. Reason: {obj.recall_reason}"

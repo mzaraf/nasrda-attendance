@@ -1173,6 +1173,26 @@ class CorrectionDecide(APIView):
 
 
 # ---- Leave, official duty, holidays ----
+class CancelMyRequest(APIView):
+    permission_classes = [IsAuthenticated]
+
+    def post(self, request, kind, pk):
+        models = {"leave": LeaveRecord, "official-duty": OfficialDuty, "recurring-leave": RecurringLeaveSchedule}
+        model = models.get(kind)
+        if model is None:
+            raise DomainError("INVALID_REQUEST_TYPE", "Unknown request type.", 404)
+        with transaction.atomic():
+            rec = model.objects.select_for_update().filter(pk=pk, user=request.user).first()
+            if rec is None:
+                raise DomainError("NOT_FOUND", "Request not found.", 404)
+            if rec.status != "pending" or rec.director_status != "pending":
+                raise DomainError("CANCEL_UNAVAILABLE", "Only requests awaiting Director approval can be cancelled.", 409)
+            rec.status = "cancelled"
+            rec.save(update_fields=["status"])
+            log(request, request.user, f"{kind}.cancelled", "Staff cancelled pending request", new={"request": rec.pk})
+        return Response({"status": "cancelled"})
+
+
 class MyLeave(APIView):
     def get(self, request):
         return Response(LeaveSerializer(request.user.leave_records.select_related("director_reviewed_by", "approved_by").order_by("-created_at"), many=True).data)
@@ -1307,7 +1327,10 @@ class DepartmentReviewDecide(APIView):
         if kind in {"leave", "official-duty", "recurring-leave"}:
             item.director_comment = comment
             update_fields.append("director_comment")
-        item.save(update_fields=update_fields)
+        if not model.objects.filter(pk=pk, status="pending", director_status="pending").update(
+            **{field: getattr(item, field) for field in update_fields}
+        ):
+            raise DomainError("REQUEST_CHANGED", "This request has already changed.", 409)
         log(request, request.user, f"{kind}.director_{decision}", new={"request": item.pk, **({"comment": comment} if comment else {})})
         staff = getattr(item, owner)
         if decision == "approved":
@@ -1364,8 +1387,11 @@ class LeaveApprovalViewSet(viewsets.ModelViewSet):
         comment = str(request.data.get("comment", "")).strip()
         if not comment:
             raise DomainError("COMMENT_REQUIRED", "Enter a comment before approving or rejecting this request.")
-        rec.status, rec.approved_by, rec.approved_at, rec.admin_comment = decision, request.user, timezone.now(), comment
-        rec.save(update_fields=["status", "approved_by", "approved_at", "admin_comment"])
+        if not type(rec).objects.filter(pk=rec.pk, status="pending", director_status="approved").update(
+            status=decision, approved_by=request.user, approved_at=timezone.now(), admin_comment=comment
+        ):
+            raise DomainError("REQUEST_CHANGED", "This request has already changed.", 409)
+        rec.refresh_from_db()
         log(request, request.user, "leave.decided", decision, new={"leave": rec.pk, "comment": comment})
         send_email(
             f"Your leave request was {decision}",
@@ -1432,8 +1458,11 @@ class OfficialDutyViewSet(viewsets.ModelViewSet):
         comment = str(request.data.get("comment", "")).strip()
         if not comment:
             raise DomainError("COMMENT_REQUIRED", "Enter a comment before approving or rejecting this request.")
-        rec.status, rec.approved_by, rec.approved_at, rec.admin_comment = decision, request.user, timezone.now(), comment
-        rec.save(update_fields=["status", "approved_by", "approved_at", "admin_comment"])
+        if not type(rec).objects.filter(pk=rec.pk, status="pending", director_status="approved").update(
+            status=decision, approved_by=request.user, approved_at=timezone.now(), admin_comment=comment
+        ):
+            raise DomainError("REQUEST_CHANGED", "This request has already changed.", 409)
+        rec.refresh_from_db()
         log(request, request.user, "official_duty.decided", decision, new={"duty": rec.pk, "comment": comment})
         send_email(
             f"Your official-duty request was {decision}",
@@ -1500,8 +1529,11 @@ class RecurringLeaveViewSet(viewsets.ModelViewSet):
         comment = str(request.data.get("comment", "")).strip()
         if not comment:
             raise DomainError("COMMENT_REQUIRED", "Enter a comment before approving or rejecting this request.")
-        rec.status, rec.approved_by, rec.approved_at, rec.admin_comment = decision, request.user, timezone.now(), comment
-        rec.save(update_fields=["status", "approved_by", "approved_at", "admin_comment"])
+        if not type(rec).objects.filter(pk=rec.pk, status="pending", director_status="approved").update(
+            status=decision, approved_by=request.user, approved_at=timezone.now(), admin_comment=comment
+        ):
+            raise DomainError("REQUEST_CHANGED", "This request has already changed.", 409)
+        rec.refresh_from_db()
         log(request, request.user, "recurring_leave.decided", decision, new={"recurring_leave": rec.pk, "comment": comment})
         send_email(
             f"Your recurring leave request was {decision}",
