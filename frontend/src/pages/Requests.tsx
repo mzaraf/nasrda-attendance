@@ -3,7 +3,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api, errorOf } from "../api";
 
 type Tab = "leave" | "duty" | "recurring";
-type Request = { id: number; kind?: string; location?: string; start_date: string; end_date: string; off_weekdays?: number[]; reason: string; approval_state: "pending" | "approved" | "rejected" | "recalled"; approval_message: string };
+type Request = { id: number; kind?: string; location?: string; start_date: string; end_date: string; off_weekdays?: number[]; reason: string; director_status: string; approval_state: "pending" | "approved" | "rejected" | "recalled" | "cancelled"; approval_message: string };
 const LEAVE_TYPES = [["annual", "Annual leave"], ["sick", "Sick leave"], ["casual", "Casual leave"], ["maternity", "Maternity leave"], ["paternity", "Paternity leave"], ["training", "Training"], ["study", "Study leave"], ["conference", "Conference"], ["official_travel", "Official travel"], ["permission", "Permission"], ["other", "Other"]] as const;
 const WEEKDAYS = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
 const PAGE_SIZE = 5;
@@ -17,6 +17,12 @@ export default function Requests() {
   const [duty, setDuty] = useState({ location: "", start_date: "", end_date: "", reason: "" });
   const [recurring, setRecurring] = useState({ start_date: "", end_date: "", off_weekdays: [] as number[], reason: "" });
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
+  const [cancelTarget, setCancelTarget] = useState<{ kind: string; id: number } | null>(null);
+  const cancel = useMutation({
+    mutationFn: (target: { kind: string; id: number }) => api.post(`/staff/requests/${target.kind}/${target.id}/cancel/`),
+    onSuccess: () => { setCancelTarget(null); setMsg({ ok: true, text: "Request cancelled." }); qc.invalidateQueries({ queryKey: ["requests"] }); },
+    onError: (e) => setMsg({ ok: false, text: errorOf(e).message }),
+  });
   const endpoint = tab === "leave" ? "/staff/leave/" : tab === "duty" ? "/staff/official-duty/" : "/staff/recurring-leave/";
   const { data: requests = [] } = useQuery({ queryKey: ["requests", tab], queryFn: () => api.get(endpoint).then((r) => r.data as Request[]) });
   const form = tab === "leave" ? leave : tab === "duty" ? duty : recurring;
@@ -45,7 +51,8 @@ export default function Requests() {
     {requests.length === 0 ? <p className="muted">No requests yet.</p> : <><div className="staff-request-list">{visible.map((item) => {
       const requestTitle = tab === "leave" ? titleCase(item.kind) : tab === "duty" ? item.location : "Recurring leave arrangement";
       const requestMeta = tab === "recurring" ? `Off days: ${(item.off_weekdays ?? []).map((day) => WEEKDAYS[day]).join(", ")}` : `${displayDate(item.start_date)} to ${displayDate(item.end_date)}`;
-      return <article className="staff-request-card" key={item.id}><div className="staff-request-main"><div className="staff-request-title"><div><h4>{requestTitle}</h4><p>{requestMeta}</p></div><span className={`pill ${item.approval_state}`}>{item.approval_state === "pending" ? "IN REVIEW" : item.approval_state.toUpperCase()}</span></div>{tab === "recurring" && <p className="staff-request-period">{displayDate(item.start_date)} to {displayDate(item.end_date)}</p>}{item.reason && <p className="staff-request-reason"><b>Reason</b>{item.reason}</p>}<p className={`staff-request-status ${item.approval_state}`}>{item.approval_message}</p></div></article>;
+      return <article className="staff-request-card" key={item.id}><div className="staff-request-main"><div className="staff-request-title"><div><h4>{requestTitle}</h4><p>{requestMeta}</p></div><span className={`pill ${item.approval_state}`}>{item.approval_state === "pending" ? "IN REVIEW" : item.approval_state.toUpperCase()}</span></div>{tab === "recurring" && <p className="staff-request-period">{displayDate(item.start_date)} to {displayDate(item.end_date)}</p>}{item.reason && <p className="staff-request-reason"><b>Reason</b>{item.reason}</p>}<p className={`staff-request-status ${item.approval_state}`}>{item.approval_message}</p>{item.approval_state === "pending" && item.director_status === "pending" && <button className="btn danger-action" onClick={() => setCancelTarget({ kind: tab === "leave" ? "leave" : tab === "duty" ? "official-duty" : "recurring-leave", id: item.id })}>Cancel request</button>}</div></article>;
     })}</div>{pages > 1 && <div className="request-pagination"><span className="muted">Page {requestPage} of {pages}</span><div><button className="btn" disabled={requestPage === 1} onClick={() => setRequestPage((page) => page - 1)}>Previous</button><button className="btn" disabled={requestPage === pages} onClick={() => setRequestPage((page) => page + 1)}>Next</button></div></div>}</>}
+    {cancelTarget && <div className="sheet-backdrop"><div className="sheet" role="dialog" aria-modal="true" aria-labelledby="cancel-request-title"><h3 id="cancel-request-title">Cancel request?</h3><p className="muted">This request will be removed from the approval queue and retained in your history.</p><div className="row"><button className="btn" disabled={cancel.isPending} onClick={() => setCancelTarget(null)}>Keep request</button><button className="btn danger-action" disabled={cancel.isPending} onClick={() => cancel.mutate(cancelTarget)}>{cancel.isPending ? "Cancelling…" : "Confirm cancellation"}</button></div></div></div>}
   </div>;
 }
